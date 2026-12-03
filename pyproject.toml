@@ -1,0 +1,42 @@
+
+# PyRIM — Python package configuration
+
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pyrim"
+version = "0.9.0b0"
+description = "Readability Index for Music"
+requires-python = ">=3.12"
+
+dependencies = [
+    "numpy",
+    "pandas",
+    "matplotlib",
+    "scikit-learn",
+    "Pillow",
+    "verovio",
+    "resvg_py",
+]
+
+[project.optional-dependencies]
+distribution = [
+    "pyinstaller==6.22.3",
+    "pyinstaller-hooks-contrib==2026.10",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["pyrim*"]
+namespaces = false
+
+[tool.setuptools.package-data]
+pyrim = [
+    "resources/images/*.png",
+    "resources/images/*.ico",
+    "resources/images/*.icns",
+    "resources/thesauri/*.txt",
+    "resources/thesauri/*.json",
+]

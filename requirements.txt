@@ -1,3 +1,26 @@
+
+# PyRIM v0.09 Open Beta
+#
+# Reference environment for scientific reproducibility.
+#
+# Validated environment:
+# Python 3.14.6
+# macOS 14.5
+# Apple Silicon (ARM64)
+#
+# This file records the exact versions of the runtime
+# dependencies and their transitive dependencies used
+# during validation.
+#
+# Install the reference dependencies:
+# python -m pip install -r requirements.txt
+#
+# Install PyRIM without resolving dependencies again:
+# python -m pip install -e . --no-deps
+#
+# Direct dependencies and optional distribution tools
+# are declared in pyproject.toml.
+
 contourpy==1.3.3
 cycler==0.12.1
 fonttools==4.63.0
@@ -11,6 +34,7 @@ pandas==3.0.5
 pillow==12.3.0
 pyparsing==3.3.2
 python-dateutil==2.9.0.post0
+resvg_py==0.5.0
 scikit-learn==1.9.0
 scipy==1.18.0
 six==1.17.0

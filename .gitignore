@@ -1,20 +1,27 @@
+
 # macOS
 .DS_Store
 
 # Visual Studio Code
 .vscode/
 
-# test corpus
+# Test corpus
 CORPUS/
 
 # JOSS report
 JOSS/
 
+# Old code
+OLD/
+
+# Private architecture documentation
+/ARCHITECTURE.md
+
 # MuseScore backups
 .mscbackup/
 **/.mscbackup/
 
-# Python
+# Python bytecode and caches
 __pycache__/
 *.py[cod]
 *$py.class
@@ -23,10 +30,25 @@ __pycache__/
 .venv/
 venv/
 env/
+my-venv/
+
+# Python packaging artifacts
+/build/
+/dist/
+*.egg-info/
+.eggs/
+
+# PyInstaller generated configuration
+/PyRIM.spec
+
+# Testing and coverage artifacts
+.pytest_cache/
+.coverage
+htmlcov/
 
 # Temporary files
 *.tmp
 *.temp
 
-# Temporary score/image files
-PNG_temp_score_files/
+# R session history
+.Rhistory
