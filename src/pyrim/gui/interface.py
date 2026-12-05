@@ -1158,34 +1158,69 @@ def gui(previous_config=None):
 
     # --- Engraving configuration variables ---
 
+    # Recover engraving settings from the previous configuration.
+
+    initial_page_layout = 'standard'
+    initial_page_size = 'letter'
+    initial_page_width = DEFAULT_PAGE_WIDTH_MM
+    initial_page_height = DEFAULT_PAGE_HEIGHT_MM
+    initial_staff_height = DEFAULT_STAFF_HEIGHT_MM
+    initial_dpi = DEFAULT_RASTERIZATION_DPI
+
+    if previous_config is not None:
+
+        initial_page_layout = (
+            'original' if previous_config[8] else 'standard'
+        )
+
+        initial_page_width = previous_config[9]
+        initial_page_height = previous_config[10]
+        initial_staff_height = previous_config[11]
+        initial_dpi = previous_config[12]
+
+        # Recover the page format from its physical dimensions.
+
+        initial_page_size = 'custom'
+
+        for key, (width, height) in STANDARD_PAGE_SIZES.items():
+
+            if (
+                initial_page_width == width
+                and initial_page_height == height
+            ):
+
+                initial_page_size = key
+
+                break
+
     page_layout_var = tk.StringVar(
         root,
-        value='standard'
+        value=initial_page_layout
     )
 
     page_size_var = tk.StringVar(
         root,
-        value='letter'
+        value=initial_page_size
     )
 
     page_width_var = tk.StringVar(
         root,
-        value=str(DEFAULT_PAGE_WIDTH_MM)
+        value=str(initial_page_width)
     )
 
     page_height_var = tk.StringVar(
         root,
-        value=str(DEFAULT_PAGE_HEIGHT_MM)
+        value=str(initial_page_height)
     )
 
     staff_height_var = tk.StringVar(
         root,
-        value=str(DEFAULT_STAFF_HEIGHT_MM)
+        value=str(initial_staff_height)
     )
 
     rasterization_dpi_var = tk.StringVar(
         root,
-        value=str(DEFAULT_RASTERIZATION_DPI)
+        value=str(initial_dpi)
     )
 
 
