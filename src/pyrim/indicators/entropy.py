@@ -1,16 +1,16 @@
-"""Calculate information content and entropy across Musical Reading Units.
+"""Calculate information content, entropy and KL divergence across Musical Reading Units.
 
 This module processes progressive empirical probability distributions
 and the corresponding notation-event frequencies.
 
 The current RIM/CIPI implementation aggregates information content
-and entropy across MRUs without normalization by the number of MRUs.
+entropy and KL divergence across MRUs without normalization by the number of MRUs.
 """
 
 import math
 
 def entropies_normalized(data):
-    """Calculate cumulative information content and entropy measures.
+    """Calculate cumulative information content, entropy and KL divergence.
 
     Args:
         data (tuple): Three structures returned by his_to_prob():
@@ -24,9 +24,9 @@ def entropies_normalized(data):
         tuple: Four numerical values:
             total_information_content: Aggregated information content.
             total_entropy: Sum of progressive Shannon entropies.
-            js_divergence: Placeholder value of 0.0.
+            kl_divergence: Sum of successive prior-to-current KL divergences in bits.
             final_value: Sum of aggregated information content
-                and entropy.
+                entropy and KL divergence.
 
     Notes:
         The function name is preserved for compatibility.
@@ -50,9 +50,10 @@ def entropies_normalized(data):
 
     # --- Calculate progressive information content ---
 
-    # Initialize the accumulated information content and entropy.
+    # Initialize the accumulated information content entropy and KL divergence.
     total_information_content = 0.0
     total_entropy = 0.0
+    total_kl_divergence = 0.0
 
     # Record the number of MRUs.
     n_mrus = len(progressive_probs)
@@ -111,7 +112,23 @@ def entropies_normalized(data):
         # Add the current progressive entropy to the accumulated total.
         total_entropy += mru_entropy
 
-    # --- Aggregate information content and entropy ---
+        # --- Calculate progressive Kullback-Leibler divergence ---
+
+        # Prior-to-current order follows Daikoku (2023, 2024).
+        # Cumulative counts ensure that every previously observed
+        # value retains positive probability in the current context.
+        # No divergence is defined before the first nonempty context.
+        if i > 0 and progressive_probs[i - 1]:
+            previous_probs = progressive_probs[i - 1]
+            mru_kl = math.fsum(
+                p * (math.log2(p) - math.log2(current_probs[value]))
+                for value, p in previous_probs.items()
+                if p > 0
+            )
+            # Suppress negative floating-point roundoff only.
+            total_kl_divergence += max(0.0, mru_kl)
+
+    # --- Aggregate information content, entropy and divergence ---
 
     # Preserve the current RIM/CIPI methodology:
     # aggregate the values across MRUs without normalization.
@@ -120,10 +137,11 @@ def entropies_normalized(data):
 
     # --- Calculate the composite information measure ---
 
-    # Combine accumulated information content and Shannon entropy.
+    # Combine accumulated information content, entropy and KL divergence.
     final_value = (
         mean_information_content
         + mean_entropy
+        + total_kl_divergence
     )
 
     # --- Return information and entropy measures ---
@@ -132,6 +150,6 @@ def entropies_normalized(data):
     return (
         mean_information_content,
         mean_entropy,
-        0.0,  # Jensen-Shannon divergence: currently disabled.
+        total_kl_divergence,
         final_value
     )

@@ -76,7 +76,12 @@ It analyses digitally encoded musical scores, computes five indicators, and prod
 
 **December 2026.** This release consolidates scientific computation, MusicXML processing, corpus analysis, graphical interaction, physical engraving and software distribution. These notes distinguish validated behavior from pending verification; they do not replace a commit-by-commit changelog.
 
-#### Latest integrated update — 3 December 2026
+#### Latest integrated update — 5 December 2026
+
+- **Progressive Kullback–Leibler divergence:** Bits per MRU now integrates accumulated information content, Shannon entropy and prior-to-current KL divergence in bits, weighted by notation class. The directional comparison follows Daikoku (2023, 2024). Strictly cumulative empirical counts allow the divergence to be calculated without epsilon regularization or pseudocounts. Free Energy retains its temporal modulation of Bits per MRU.
+- **Automated tests:** 247 tests passed in the reference environment, including seven tests of the information and entropy module. The 19 scores of the first Anna Magdalena Bach book were successfully processed with the revised information calculation.
+
+#### Integrated update — 3 December 2026
 
 - **Cooperative cancellation:** the progress window includes a **Cancel** button. It disables itself after activation and displays a cancellation message while the current operation reaches a cancellation checkpoint. PyRIM then returns to the main window with the previous analysis and engraving configuration restored, ready for another analysis.
 - **Graphical controls:** refined combobox appearance and scrolling behaviour; the Spanish interface includes the labels **Parámetros de estilo** and **Resolución (DPI)**.
@@ -90,7 +95,7 @@ It analyses digitally encoded musical scores, computes five indicators, and prod
 #### 1. Scientific computation and methodological choices
 
 - **Five-indicator model retained:** MRU, Ink Amount, Fifths, Bits per MRU, and Free Energy remain the five variables used for corpus-relative analysis. The 19 underlying notation classes remain conceptually distinct from these indicators.
-- **Progressive information normalization (1/N):** for each notation class, `entropies_normalized()` divides the accumulated progressive information content and entropy by **N**, the number of MRUs. Thus **1/N is the normalization factor**, not the complete formula for Bits per MRU, which combines the normalized quantities using notation-class weights. The Jensen–Shannon contribution is disabled in the reviewed implementation.
+- **Progressive information accumulation:** for each notation class, `entropies_normalized()` accumulates information content, Shannon entropy and Kullback–Leibler divergence across successive MRUs. Bits per MRU combines these accumulated quantities using notation-class weights, without division by the number of MRUs.
 - **Free Energy computation revised:** at constant informational load and tactus, **faster tempo increases Free Energy**. The computation uses the reference MRU duration at quarter note = 60 BPM, the tactus-dependent reference reading time, and the ratio of reference to actual MRU duration. The formula is documented in [The five RIM indicators](#en-the-five-rim-indicators).
 - **Ink Amount:** Verovio engraves the score and `resvg_py` rasterizes SVG pages in memory on a white background. Grayscale-weighted coverage is converted to square millimetres per MRU (mm²/MRU). This replaces binary pixel counting and the external executables. Historical values and derived analyses obtained using the former renderer are not directly comparable.
 - **Tempo resolution:** the parser considers notated metronome indications and recognized character/tempo vocabulary before treating MusicXML `<sound tempo>` as a fallback. In the absence of usable tempo data, the GUI's default quarter-note BPM is used (60 by default). Tempo indications should carry forward until superseded.
@@ -136,7 +141,7 @@ The progress window does not provide cooperative cancellation. Actual macOS two-
 
 | Item | Validation status |
 | --- | --- |
-| Automated tests | 231 tests passed, as confirmed in the reference environment. |
+| Automated tests | 247 tests passed, as confirmed in the reference environment. |
 | Corpus processing | Nine reference scores; additional mixed-validity, all-invalid and empty corpus checks. |
 | Ink Amount | Nine scores evaluated under five engraving/rasterization configurations (45 score/configuration combinations). |
 | Package integrity | Wheel `0.9.0b0`, 21 Python modules, nine resources, no external executables; 30 source/resource files matched byte for byte. Temporary installation, imports and resource lookup passed. |
@@ -167,8 +172,22 @@ The underlying research model and its scientific validation are separate from th
 | **MRU — Metric Reading Unit** (*ULM — Unidad de Lectura Musical*) | The number of metric units into which the score is partitioned for a chosen reading/tactus level. | Derived from meter, duration, and the selected tactus level. |
 | **Ink Amount** (*Cantidad de Tinta*) | Visual density of the engraved notation. | Rendered music is rasterized and grayscale-weighted ink area is expressed in mm² per MRU. |
 | **Fifths** (*Quintas*) | The key-signature accidental load. | Mean **absolute** number of sharps/flats implied by the prevailing key signature, weighted across measures; not a count of local chromatic accidentals. |
-| **Bits per MRU** (*Bits por ULM*) | Weighted information load of the encoded notation classes. | Uses progressive distributions, information content, entropy, and notation-class weights; the weights are associated with the intrinsic-complexity research. |
+| **Bits per MRU** (*Bits por ULM*) | Weighted information load of the encoded notation classes. | Uses progressive distributions, information content, Shannon entropy, Kullback–Leibler divergence, and notation-class weights; the weights are associated with the intrinsic-complexity research. |
 | **Free Energy** (*Energía Libre*) | Information load under the temporal conditions of reading. | Uses reference and actual MRU durations and a tactus-specific reading-time parameter; for fixed informational load and tactus, faster tempo increases Free Energy. |
+
+**Bits per MRU operationalization.** The empirical distribution $P_{x,i}$ of notation class $x$ includes all occurrences observed through MRU $i$. Information content $IC_{x,i}$ is calculated for the events in the current MRU using this updated distribution and weighted by their occurrence counts; $H_{x,i}$ is its cumulative-context Shannon entropy. Following the prior-to-current comparison used by Daikoku (2023, 2024), the KL contribution is:
+
+$$
+D_{x,i}=\sum_{\substack{v\in V_x\\P_{x,i-1}(v)>0}}P_{x,i-1}(v)\log_2\left(\frac{P_{x,i-1}(v)}{P_{x,i}(v)}\right)
+$$
+
+Here $V_x$ is the set of notation values for class $x$. Every value with positive probability in the preceding cumulative distribution retains positive probability in the updated distribution. This property of PyRIM's cumulative counts ensures finite KL values without epsilon or pseudocounts. When no preceding nonempty context exists, the contribution is zero. KL quantifies the change in the cumulative probabilistic context in bits; it is added progressively to information content and entropy:
+
+$$
+B=\sum_{x\in X}w_x\sum_{i=1}^{N_{\mathrm{MRU}}}\left(IC_{x,i}+H_{x,i}+D_{x,i}\right)
+$$
+
+Here $X$ denotes the selected notation classes, $w_x$ their weights and $N_{\mathrm{MRU}}$ the number of reading units. The resulting weighted accumulated information models reading without a prescribed execution speed; Free Energy modulates this same information by tactus and tempo.
 
 **Ink Amount operationalization.** For a score with $N_{\mathrm{MRU}}$ reading units, $P$ rendered pages and $n_p$ pixels on page $p$:
 
@@ -216,7 +235,7 @@ Free Energy = Bits per MRU × (reference MRU duration / reference reading time)
                           × (reference MRU duration / actual MRU duration)
 ```
 
-The reference MRU duration is evaluated using a quarter-note reference tempo of 60 BPM (1,000 ms). Actual mean MRU duration reflects the estimated tempo of the score. Bits per MRU uses 1/N to average progressive information quantities, not as its entire definition.
+The reference MRU duration is evaluated using a quarter-note reference tempo of 60 BPM (1,000 ms). Actual mean MRU duration reflects the estimated tempo of the score. Bits per MRU accumulates progressive information content, entropy and KL divergence with notation-class weights.
 
 The second and third settings can produce substantially different partitions of the same score. Always document the chosen setting when reporting results.
 
@@ -407,7 +426,7 @@ Construct each music reading unit
                   │
                   ├──► Key-signature indicator
                   │
-                  ├──► Information indicators
+                  ├──► Progressive information (IC + H + KL)
                   │
                   └──► Engrave and rasterize (Verovio → resvg_py)
                   │
@@ -574,7 +593,7 @@ python installer.py
 
 The build helper locates Verovio resources through the installed module and bundles the native `resvg_py` dependency. It produces an onedir distribution under `dist/`; macOS produces `PyRIM.app`. Only the macOS ARM64 application has been validated in the current reference environment.
 
-Run the unit tests from the repository root:
+Run the unit tests from the repository root (on macOS/Linux, use the current repository commands below to prioritize the package under `src/`):
 
 ```bash
 python -m unittest discover -s tests -v
@@ -602,7 +621,7 @@ PYTHONPATH="$PWD/src" python -P -m unittest discover -s tests -v
 The following are **planned improvements**, not features promised in the present release:
 
 - [ ] Validate end-to-end `.mxl` extraction and engraving across archive variants and operating systems.
-- [ ] Extend the existing 231-test suite and nine-score reference corpus; validate additional operating systems and architectures.
+- [ ] Extend the existing 247-test suite and nine-score reference corpus; validate additional operating systems and architectures.
 - [ ] Verify the difficulty-mapping target and continuous predictions in the integrated regression tree; offer an exportable visualization and model artifact.
 - [ ] Improve direction-to-voice mapping, pickup measures, multimeasure rests, and unusual metronomic equivalences.
 - [ ] Support sub-beat tactus levels and more flexible accent patterns.
@@ -612,7 +631,7 @@ The following are **planned improvements**, not features promised in the present
 <a id="en-selected-historical-milestones"></a>
 #### Selected historical milestones
 
-- **v0.09 beta_open (release documented here):** revised scientific normalization and tempo model; MusicXML/MXL parsing maintenance; per-file error isolation and reporting; redesigned GUI; configurable difficulty levels; modular package layout; Ink Amount correction; 231 automated tests, physical ink area, concurrent progress, wheel validation and macOS ARM64 application validation. See the detailed release notes above.
+- **v0.09 beta_open (release documented here):** progressive information accumulation with KL divergence and revised tempo model; MusicXML/MXL parsing maintenance; per-file error isolation and reporting; redesigned GUI; configurable difficulty levels; modular package layout; Ink Amount correction; 247 automated tests, physical ink area, concurrent progress, wheel validation and macOS ARM64 application validation. See the detailed release notes above.
 - **v0.08 beta_open:** recursive corpus discovery; `.mxl` archive handling in the main parser; five-indicator PCA ranking; optional regression-tree analysis; bilingual CSV metadata. Not all features have complete cross-platform testing.
 - **v0.06 closed beta:** refactoring and improvements to generic functions.
 - **v0.05 pre-beta:** accent-level tactus refinements, `<forward>` handling, MRU and barline fixes.
@@ -642,6 +661,11 @@ The RIM/ÍLeMus research was developed in the doctoral project of **Patricio Fed
 
 4. **Application to difficulty orderings in flute pedagogy**<br>
    Calatayud, P. F., Padilla-Longoria, P., Galera-Núñez, M. del M., & Pérez-Acosta, G. (2026). Legibilidad musical y aprendizaje computacional: comparación de ordenamientos de dificultad en música escrita para los niveles de estudios en flauta transversa. *FIGURAS Revista Académica de Investigación, 7*(2), 8–33. [https://doi.org/10.22201/fesa.26832917e.2026.7.2.463](https://doi.org/10.22201/fesa.26832917e.2026.7.2.463).
+
+5. **Progressive probabilistic updating and KL divergence in music**<br>
+   Daikoku, T. (2023). Temporal dynamics of statistical learning in children’s song contributes to phase entrainment and production of novel information in multiple cultures. *Scientific Reports, 13*. [https://doi.org/10.1038/s41598-023-45493-6](https://doi.org/10.1038/s41598-023-45493-6).
+
+   Daikoku, T. (2024). Temporal dynamics of uncertainty and prediction error in musical improvisation across different periods. *Scientific Reports, 14*. [https://doi.org/10.1038/s41598-024-73689-x](https://doi.org/10.1038/s41598-024-73689-x).
 
 <a id="en-citing-the-software"></a>
 #### Citing the software
@@ -738,7 +762,12 @@ Analiza partituras codificadas digitalmente, calcula cinco indicadores y produce
 
 **Diciembre de 2026.** Esta versión consolida el cálculo científico, el procesamiento MusicXML, el análisis de corpus, la interfaz gráfica, el grabado físico y la distribución del software. Estas notas distinguen el comportamiento validado de la verificación pendiente; no sustituyen el historial de commits.
 
-#### Última actualización integrada — 3 de diciembre de 2026
+#### Última actualización integrada — 5 de diciembre de 2026
+
+- **Divergencia progresiva de Kullback–Leibler:** Bits per MRU integra ahora el contenido de información, la entropía de Shannon y la divergencia KL acumulados, expresados en bits y ponderados por clase de notación. La comparación direccional entre la distribución anterior y la actual sigue a Daikoku (2023, 2024). Los conteos empíricos estrictamente acumulativos permiten calcular la divergencia sin regularización mediante épsilon ni pseudoconteos. Free Energy conserva la modulación temporal de Bits per MRU.
+- **Pruebas automatizadas:** 247 pruebas superadas en el entorno de referencia, incluidas siete pruebas del módulo de información y entropía. Las 19 partituras del primer libro de Anna Magdalena Bach se procesaron correctamente con el cálculo de información actualizado.
+
+#### Actualización integrada — 3 de diciembre de 2026
 
 - **Cancelación cooperativa:** la ventana de progreso incluye el botón **Cancelar**. Tras pulsarlo, se desactiva y muestra el mensaje de cancelación mientras la operación en curso alcanza un punto de comprobación. PyRIM regresa entonces a la ventana principal, recupera la configuración de análisis y grabado anterior y permite iniciar otro análisis.
 - **Controles gráficos:** refinamiento de la apariencia de los cuadros combinados y del comportamiento del desplazamiento; la interfaz en español incluye las etiquetas **Parámetros de estilo** y **Resolución (DPI)**.
@@ -752,7 +781,7 @@ Analiza partituras codificadas digitalmente, calcula cinco indicadores y produce
 #### 1. Cálculo científico y decisiones metodológicas
 
 - **Se conserva el modelo de cinco indicadores:** MRU, Ink Amount, Fifths, Bits per MRU y Free Energy siguen siendo las cinco variables utilizadas para el análisis relativo al corpus. Las 19 clases de notación subyacentes siguen siendo conceptualmente distintas de estos indicadores.
-- **Normalización de información progresiva (1/N):** para cada clase de notación, `entropies_normalized()` divide la suma del contenido de información progresivo y la entropía acumulada entre **N**, el número de MRU. Por tanto, **1/N es el factor de normalización**, no la fórmula completa de Bits per MRU, que combina las cantidades normalizadas mediante ponderaciones de las clases de notación. La contribución Jensen–Shannon está desactivada en la implementación examinada.
+- **Acumulación progresiva de información:** para cada clase de notación, `entropies_normalized()` acumula el contenido de información, la entropía de Shannon y la divergencia de Kullback–Leibler a lo largo de las ULM sucesivas. Bits per MRU combina estas cantidades acumuladas mediante las ponderaciones de las clases de notación, sin dividir entre el número de ULM.
 - **Revisión de Free Energy:** con carga informativa y tactus constantes, **un tempo más rápido aumenta Free Energy**. El cálculo utiliza la duración de referencia de la MRU a negra = 60 BPM, un tiempo de lectura de referencia dependiente del tactus y la razón entre la duración de referencia y la duración real de la MRU. La fórmula aparece en [Los cinco indicadores de RIM](#es-los-cinco-indicadores-de-rim).
 - **Ink Amount:** Verovio graba la partitura y `resvg_py` rasteriza las páginas SVG en memoria sobre fondo blanco. La cobertura ponderada por escala de grises se convierte en milímetros cuadrados por ULM (mm²/ULM). Sustituye el conteo binario de píxeles y los ejecutables externos. Los valores históricos y los análisis derivados del renderizador anterior no son directamente comparables.
 - **Determinación del tempo:** el analizador considera indicaciones metronómicas y vocabularios de carácter/tempo antes de utilizar MusicXML `<sound tempo>` como respaldo. Si no existe una indicación utilizable, emplea el valor predeterminado de la GUI (60 BPM inicialmente). Las indicaciones de tempo se mantienen hasta una nueva instrucción.
@@ -798,7 +827,7 @@ La ventana de progreso no ofrece cancelación cooperativa. El comportamiento rea
 
 | Elemento | Estado de validación |
 | --- | --- |
-| Pruebas automatizadas | 231 pruebas superadas, según la confirmación en el entorno de referencia. |
+| Pruebas automatizadas | 247 pruebas superadas, según la confirmación en el entorno de referencia. |
 | Procesamiento de corpus | Nueve partituras de referencia; pruebas adicionales con corpus mixto, totalmente inválido y vacío. |
 | Ink Amount | Nueve partituras evaluadas con cinco configuraciones de grabado/rasterización (45 combinaciones). |
 | Integridad del paquete | Wheel `0.9.0b0`, 21 módulos Python, nueve recursos, sin ejecutables externos; 30 archivos coincidentes byte a byte con sus fuentes. Instalación temporal, importaciones y resolución de recursos satisfactorias. |
@@ -829,8 +858,22 @@ El modelo de investigación y su validación científica son distintos de las ru
 | **MRU — Metric Reading Unit** (*ULM — Unidad de Lectura Musical*) | Número de unidades métricas en las que se divide la partitura para el nivel de lectura/tactus elegido. | Se deriva de la métrica, la duración y el nivel de tactus seleccionado. |
 | **Ink Amount** (*Cantidad de Tinta*) | Densidad visual de la notación grabada. | La música grabada se rasteriza y el área de tinta ponderada por escala de grises se expresa en mm² por ULM. |
 | **Fifths** (*Quintas*) | Carga de alteraciones de la armadura. | Promedio del número **absoluto** de sostenidos/bemoles de la armadura vigente, ponderado por compases; no es un recuento de alteraciones cromáticas locales. |
-| **Bits per MRU** (*Bits por ULM*) | Carga informativa ponderada de las clases de notación codificadas. | Utiliza distribuciones progresivas, contenido de información, entropía y ponderaciones de las clases de notación; las ponderaciones están asociadas con la investigación sobre complejidad intrínseca. |
+| **Bits per MRU** (*Bits por ULM*) | Carga informativa ponderada de las clases de notación codificadas. | Utiliza distribuciones progresivas, contenido de información, entropía de Shannon, divergencia de Kullback–Leibler y ponderaciones de las clases de notación; las ponderaciones están asociadas con la investigación sobre complejidad intrínseca. |
 | **Free Energy** (*Energía Libre*) | Carga informativa bajo las condiciones temporales de lectura. | Utiliza las duraciones de referencia y real de la ULM y un parámetro de tiempo de lectura específico del tactus; con carga informativa y tactus constantes, un tempo más rápido aumenta Free Energy. |
+
+**Operacionalización de Bits per MRU.** La distribución empírica $P_{x,i}$ de la clase de notación $x$ incluye todas las ocurrencias observadas hasta la ULM $i$. El contenido de información $IC_{x,i}$ se calcula para los eventos de la ULM actual mediante esta distribución actualizada y se pondera por sus frecuencias de ocurrencia; $H_{x,i}$ es la entropía de Shannon del contexto acumulado. Siguiendo la comparación entre las distribuciones anterior y actual utilizada por Daikoku (2023, 2024), la contribución de KL es:
+
+$$
+D_{x,i}=\sum_{\substack{v\in V_x\\P_{x,i-1}(v)>0}}P_{x,i-1}(v)\log_2\left(\frac{P_{x,i-1}(v)}{P_{x,i}(v)}\right)
+$$
+
+Aquí $V_x$ es el conjunto de valores notacionales de la clase $x$. Todo valor con probabilidad positiva en la distribución acumulada anterior conserva una probabilidad positiva en la distribución actualizada. Esta propiedad de los conteos acumulativos de PyRIM garantiza valores finitos de KL sin épsilon ni pseudoconteos. Cuando todavía no existe un contexto previo no vacío, la contribución es cero. KL cuantifica la modificación del contexto probabilístico acumulado en bits y se suma progresivamente al contenido de información y a la entropía:
+
+$$
+B=\sum_{x\in X}w_x\sum_{i=1}^{N_{\mathrm{MRU}}}\left(IC_{x,i}+H_{x,i}+D_{x,i}\right)
+$$
+
+Aquí $X$ representa las clases de notación seleccionadas, $w_x$ sus ponderaciones y $N_{\mathrm{MRU}}$ el número de unidades de lectura. La información acumulada y ponderada resultante modela la lectura sin una velocidad de ejecución prescrita; Free Energy modula esta misma información mediante el tactus y el tempo.
 
 **Operacionalización de Ink Amount.** Para una partitura con $N_{\mathrm{MRU}}$ unidades de lectura, $P$ páginas y $n_p$ píxeles en la página $p$:
 
@@ -878,7 +921,7 @@ Free Energy = Bits per MRU × (reference MRU duration / reference reading time)
                           × (reference MRU duration / actual MRU duration)
 ```
 
-La duración de referencia de MRU se calcula a negra = 60 BPM (1 000 ms). La duración media real de MRU refleja el tempo estimado de la partitura. **Bits per MRU utiliza 1/N para promediar cantidades progresivas de información, no como su definición completa.**
+La duración de referencia de MRU se calcula a negra = 60 BPM (1 000 ms). La duración media real de MRU refleja el tempo estimado de la partitura. **Bits per MRU acumula progresivamente el contenido de información, la entropía y la divergencia KL mediante las ponderaciones de las clases de notación.**
 
 Los niveles segundo y tercero pueden generar particiones muy diferentes de una misma partitura. El nivel elegido debe documentarse al publicar resultados.
 
@@ -1071,7 +1114,7 @@ Construir cada unidad de lectura musical
                          │
                          ├──► Indicador de armadura
                          │
-                         ├──► Indicadores de información
+                         ├──► Información progresiva (IC + H + KL)
                          │
                          └──► Grabar y rasterizar (Verovio → resvg_py)
                          │
@@ -1239,7 +1282,7 @@ python installer.py
 
 El script localiza los recursos de Verovio mediante el módulo instalado e incorpora la dependencia nativa `resvg_py`. Genera una distribución onedir bajo `dist/`; en macOS produce `PyRIM.app`. En el entorno de referencia actual solo se ha validado la aplicación macOS ARM64.
 
-Ejecuta las pruebas unitarias desde la raíz del repositorio:
+Ejecuta las pruebas unitarias desde la raíz del repositorio (en macOS/Linux, utiliza los comandos actuales del repositorio indicados más abajo para dar prioridad al paquete en `src/`):
 
 ```bash
 python -m unittest discover -s tests -v
@@ -1267,7 +1310,7 @@ PYTHONPATH="$PWD/src" python -P -m unittest discover -s tests -v
 Estos elementos son **mejoras previstas**, no funciones garantizadas en la versión actual:
 
 - [ ] Validar de principio a fin la extracción y el grabado de `.mxl` en diferentes variantes de archivo y sistemas operativos.
-- [ ] Ampliar las 231 pruebas automatizadas y el corpus de referencia de nueve partituras; validar otros sistemas y arquitecturas.
+- [ ] Ampliar las 247 pruebas automatizadas y el corpus de referencia de nueve partituras; validar otros sistemas y arquitecturas.
 - [ ] Verificar el objetivo del mapeo de dificultad y las predicciones continuas del árbol integrado; ofrecer visualización exportable y archivo de modelo.
 - [ ] Mejorar la asociación entre instrucciones y voces, anacrusas, silencios de varios compases y equivalencias metronómicas complejas.
 - [ ] Ampliar el tactus con niveles menores que el pulso y patrones de acentuación más flexibles.
@@ -1277,7 +1320,7 @@ Estos elementos son **mejoras previstas**, no funciones garantizadas en la versi
 <a id="es-hitos-históricos-seleccionados"></a>
 #### Hitos históricos seleccionados
 
-- **v0.09 beta_open (versión documentada):** normalización científica y modelo temporal revisados, mantenimiento del análisis MusicXML/MXL, aislamiento de errores y recuentos por archivo, rediseño de GUI, niveles configurables, estructura modular, corrección de Ink Amount, 231 pruebas automatizadas, área física de tinta, progreso concurrente, validación del wheel y de la aplicación macOS ARM64. Véanse las notas detalladas.
+- **v0.09 beta_open (versión documentada):** acumulación progresiva de información con divergencia KL y modelo temporal revisado, mantenimiento del análisis MusicXML/MXL, aislamiento de errores y recuentos por archivo, rediseño de GUI, niveles configurables, estructura modular, corrección de Ink Amount, 247 pruebas automatizadas, área física de tinta, progreso concurrente, validación del wheel y de la aplicación macOS ARM64. Véanse las notas detalladas.
 - **v0.08 beta_open:** búsqueda recursiva de corpus, lectura de archivos `.mxl` en el analizador principal, PCA de cinco indicadores, árbol opcional y metadatos bilingües; compatibilidad multiplataforma todavía parcial.
 - **v0.06 closed beta:** refactorización y mejoras de funciones genéricas.
 - **v0.05 pre-beta:** refinamiento del tactus por acentos, procesamiento de `<forward>`, correcciones de MRU y barras de compás.
@@ -1307,6 +1350,11 @@ La investigación RIM/ÍLeMus se desarrolló en el doctorado de **Patricio Feder
 
 4. **Ordenamientos de dificultad en estudios de flauta**<br>
    Calatayud, P. F., Padilla-Longoria, P., Galera-Núñez, M. del M., & Pérez-Acosta, G. (2026). Legibilidad musical y aprendizaje computacional: comparación de ordenamientos de dificultad en música escrita para los niveles de estudios en flauta transversa. *FIGURAS Revista Académica de Investigación, 7*(2), 8–33. [https://doi.org/10.22201/fesa.26832917e.2026.7.2.463](https://doi.org/10.22201/fesa.26832917e.2026.7.2.463).
+
+5. **Actualización probabilística progresiva y divergencia KL en música**<br>
+   Daikoku, T. (2023). Temporal dynamics of statistical learning in children’s song contributes to phase entrainment and production of novel information in multiple cultures. *Scientific Reports, 13*. [https://doi.org/10.1038/s41598-023-45493-6](https://doi.org/10.1038/s41598-023-45493-6).
+
+   Daikoku, T. (2024). Temporal dynamics of uncertainty and prediction error in musical improvisation across different periods. *Scientific Reports, 14*. [https://doi.org/10.1038/s41598-024-73689-x](https://doi.org/10.1038/s41598-024-73689-x).
 
 <a id="es-cómo-citar-el-software"></a>
 #### Cómo citar el software
