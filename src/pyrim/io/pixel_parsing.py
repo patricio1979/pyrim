@@ -35,7 +35,7 @@ from PIL import Image
 # --- Page processing configuration ---
 
 # Allow a short pause after processing each rendered page.
-PAGE_PROCESSING_DELAY = 0.010
+PAGE_PROCESSING_DELAY = 0.001
 
 
 # --- Engraving configuration ---
@@ -1419,7 +1419,8 @@ def parse_pixels(
 
         # --- Allow a short relaxation interval after each page ---
 
-        time.sleep(PAGE_PROCESSING_DELAY)
+        if PAGE_PROCESSING_DELAY > 0:
+            time.sleep(PAGE_PROCESSING_DELAY)
 
     # --- Calculate the average ink amount per MRU ---
 

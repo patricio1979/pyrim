@@ -22,7 +22,10 @@ from tkinter import filedialog
 
 # PyRIM modules
 from pyrim.gui.interface import gui, show_success, show_no_results
-from pyrim.gui.progress import ProgressWindow
+from pyrim.gui.progress import (
+    ProgressWindow,
+    ProcessingCancelled,
+)
 from pyrim.core.musicxml import gatherElts
 from pyrim.core.notation import organize
 from pyrim.core.mru import mru
@@ -71,7 +74,11 @@ def process_corpus(
 
         previous_result_count = len(results)
 
+        score_cancelled = False
+
         if reporter is not None:
+
+            reporter.check_cancelled()
 
             reporter.start_score(i)
 
@@ -183,6 +190,7 @@ def process_corpus(
 
                 if reporter is not None:
                     reporter.set_stage("gathering_header")
+                    reporter.check_cancelled()
 
                 print('1. Gathering header information...')
 
@@ -207,6 +215,7 @@ def process_corpus(
 
                 if reporter is not None:
                     reporter.set_stage("organizing_notation")
+                    reporter.check_cancelled()
 
                 print('2. Extracting notation classes...')
 
@@ -232,6 +241,7 @@ def process_corpus(
 
                 if reporter is not None:
                     reporter.set_stage("calculating_mru")
+                    reporter.check_cancelled()
 
                 print('3. Building Metric Reading Units (MRUs)...')
 
@@ -256,6 +266,7 @@ def process_corpus(
 
                 if reporter is not None:
                     reporter.set_stage("calculating_fifths")
+                    reporter.check_cancelled()
 
                 print('4. Calculating the Fifths indicator...')
 
@@ -276,6 +287,7 @@ def process_corpus(
 
                 if reporter is not None:
                     reporter.set_stage("calculating_information")
+                    reporter.check_cancelled()
 
                 print('5. Calculating probability distributions and entropies...')
 
@@ -302,6 +314,7 @@ def process_corpus(
 
                 if reporter is not None:
                     reporter.set_stage("calculating_free_energy")
+                    reporter.check_cancelled()
 
                 reference_reading_time = 0
 
@@ -355,6 +368,7 @@ def process_corpus(
                 # Calculate Ink Amount through score rendering and pixel analysis.
                 if reporter is not None:
                     reporter.set_stage("calculating_ink")
+                    reporter.check_cancelled()
 
                 print('6. Calculating Ink Amount...')
 
@@ -373,6 +387,7 @@ def process_corpus(
                 # Store the five RIM indicators and score metadata.
                 if reporter is not None:
                     reporter.set_stage("recording_results")
+                    reporter.check_cancelled()
 
                 print('7. Recording results...')
 
@@ -386,6 +401,12 @@ def process_corpus(
                     elts[0],         # Score title.
                 ])
 
+        except ProcessingCancelled:
+
+            score_cancelled = True
+
+            raise
+
         except Exception as e:
 
             print(
@@ -397,11 +418,14 @@ def process_corpus(
 
         finally:
 
-            if reporter is not None:
+            if reporter is not None and not score_cancelled:
 
                 success = len(results) > previous_result_count
 
                 reporter.finish_score(success)
+
+    if reporter is not None:
+        reporter.check_cancelled()
 
     return results
 
@@ -425,6 +449,9 @@ def analyze_corpus(
         **processing_parameters
     )
 
+    if reporter is not None:
+        reporter.check_cancelled()
+
     # Prevent PCA from running when no scores were processed.
 
     if not results:
@@ -440,6 +467,9 @@ def analyze_corpus(
         reporter.set_stage("calculating_pca")
 
     oper = build_complexity_index(results)
+
+    if reporter is not None:
+        reporter.check_cancelled()
 
     # Associate PCA rankings and PC1 scores with their source files.
     # Use corpus-relative filenames to preserve the correct correspondence.
@@ -471,6 +501,7 @@ def analyze_corpus(
     # Map corpus-relative PC1 scores to configurable difficulty levels.
 
     if reporter is not None:
+        reporter.check_cancelled()
         reporter.set_stage("mapping_difficulty")
 
     max_difficulty = int(max_difficulty)
@@ -506,6 +537,9 @@ def analyze_corpus(
         row.append(difficulty)
 
     # Return the processed scores and PCA metadata.
+
+    if reporter is not None:
+        reporter.check_cancelled()
 
     return results, oper
 
@@ -584,81 +618,92 @@ def main():
     # 10: page height (mm)
     # 11: staff height (mm)
     # 12: rasterization DPI
-    start = gui()
+    previous_config = None
 
-    if start is None:
-        print("Cancelled by user.")
-        sys.exit(0)
+    while True:
 
-    corpus_dir = start[1]
+        start = gui(previous_config)
 
-    directory = []
+        if start is None:
+            print("Cancelled by user.")
+            sys.exit(0)
 
-    for root, dirs, files in os.walk(corpus_dir):
-        for file in files:
-            if file.lower().endswith(('.xml', '.musicxml', '.mxl')):
-                directory.append(
-                    os.path.relpath(
-                        os.path.join(root, file),
-                        corpus_dir
+        corpus_dir = start[1]
+
+        directory = []
+
+        for root, dirs, files in os.walk(corpus_dir):
+            for file in files:
+                if file.lower().endswith(('.xml', '.musicxml', '.mxl')):
+                    directory.append(
+                        os.path.relpath(
+                            os.path.join(root, file),
+                            corpus_dir
+                        )
                     )
-                )
 
-    directory.sort()
+        directory.sort()
 
-    # Analysis parameters provided by the GUI.
-    partName = start[2]                  # Selected instrument or MusicXML part.
-    quarterDefaultSpeed = int(start[3])  # Fallback quarter-note tempo in BPM.
-    tactus = int(start[4]) - 1           # Internal levels: 0=pulse, 1=accents, 2=whole measure.
-    defaultDyn = 'mp'                    # Default dynamic marking when unspecified.
-    # Physical engraving and rasterization parameters.
-    use_original_page_size = start[8]
-    page_width_mm = start[9]
-    page_height_mm = start[10]
-    staff_height_mm = start[11]
-    rasterization_dpi = start[12]
+        # Analysis parameters provided by the GUI.
+        partName = start[2]                  # Selected instrument or MusicXML part.
+        quarterDefaultSpeed = int(start[3])  # Fallback quarter-note tempo in BPM.
+        tactus = int(start[4]) - 1           # Internal levels: 0=pulse, 1=accents, 2=whole measure.
+        defaultDyn = 'mp'                    # Default dynamic marking when unspecified.
+        # Physical engraving and rasterization parameters.
+        use_original_page_size = start[8]
+        page_width_mm = start[9]
+        page_height_mm = start[10]
+        staff_height_mm = start[11]
+        rasterization_dpi = start[12]
 
 
-    # Select notation classes to include in the information calculation.
-    if start[5]:
-        # Evaluate only the Rhythm and Pitch notation classes.
-        classesToEval = ['y', 'y'] + ['n'] * 17
-    else:
-        # Evaluate all 19 notation classes.
-        classesToEval = ['y'] * 19
+        # Select notation classes to include in the information calculation.
+        if start[5]:
+            # Evaluate only the Rhythm and Pitch notation classes.
+            classesToEval = ['y', 'y'] + ['n'] * 17
+        else:
+            # Evaluate all 19 notation classes.
+            classesToEval = ['y'] * 19
 
-    # Process the corpus using a secondary worker thread.
+        # Process the corpus using a secondary worker thread.
 
-    progress = ProgressWindow(
-        total=len(directory),
-        language=start[0]
-    )
+        progress = ProgressWindow(
+            total=len(directory),
+            language=start[0]
+        )
 
-    results, oper = progress.run(
-        analyze_corpus,
-        directory,
-        corpus_dir,
-        max_difficulty=start[7],
-        partName=partName,
-        quarterDefaultSpeed=quarterDefaultSpeed,
-        tactus=tactus,
-        defaultDyn=defaultDyn,
-        classesToEval=classesToEval,
-        fig=fig,
-        weights=weights,
-        dynWords=dynWords,
-        exprWords=exprWords,
-        repWords=repWords,
-        alterWords=alterWords,
-        characters=characters,
-        tempo=tempo,
-        use_original_page_size=use_original_page_size,
-        page_width_mm=page_width_mm,
-        page_height_mm=page_height_mm,
-        staff_height_mm=staff_height_mm,
-        rasterization_dpi=rasterization_dpi,
-    )
+        try:
+            results, oper = progress.run(
+                analyze_corpus,
+                directory,
+                corpus_dir,
+                max_difficulty=start[7],
+                partName=partName,
+                quarterDefaultSpeed=quarterDefaultSpeed,
+                tactus=tactus,
+                defaultDyn=defaultDyn,
+                classesToEval=classesToEval,
+                fig=fig,
+                weights=weights,
+                dynWords=dynWords,
+                exprWords=exprWords,
+                repWords=repWords,
+                alterWords=alterWords,
+                characters=characters,
+                tempo=tempo,
+                use_original_page_size=use_original_page_size,
+                page_width_mm=page_width_mm,
+                page_height_mm=page_height_mm,
+                staff_height_mm=staff_height_mm,
+                rasterization_dpi=rasterization_dpi,
+            )
 
+        except ProcessingCancelled:
+            previous_config = start
+            print("Processing cancelled by user.")
+            continue
+
+        break
 
     # Notify the user when corpus processing produces no results.
 
@@ -693,7 +738,10 @@ def main():
     regressionData = None
 
     if start[6]:
-        regressionData = build_regression_tree(results)
+        regressionData = build_regression_tree(
+            results,
+            min_leaves=int(start[7])
+        )
 
     # Open the CSV save dialog after processing the corpus.
     if results:

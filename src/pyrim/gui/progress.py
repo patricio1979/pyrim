@@ -12,13 +12,14 @@ from dataclasses import dataclass, field
 from time import monotonic
 
 from queue import Queue, Empty
-from threading import Thread
+from threading import Thread, Event
 
 from PIL import Image, ImageTk
 
 from pyrim.gui.interface import (
     FONT_FAMILY,
     PALETTE,
+    FixedColorAction,
     _logo_path,
 )
 
@@ -55,6 +56,9 @@ PROGRESS_TRANSLATIONS = {
         "calculating_regression": "Building regression tree...",
         "completed": "Analysis completed.",
         "no_results": "No scores were successfully processed.",
+        "cancel": "Cancel",
+        "cancelling": "Cancelling...",
+        "cancelled": "Analysis cancelled.",
         "error": "An unexpected processing error occurred.",
     },
     "es": {
@@ -81,6 +85,9 @@ PROGRESS_TRANSLATIONS = {
         "calculating_regression": "Construyendo árbol de regresión...",
         "completed": "Análisis concluido.",
         "no_results": "No se procesó correctamente ninguna partitura.",
+        "cancel": "Cancelar",
+        "cancelling": "Cancelando...",
+        "cancelled": "Análisis cancelado.",
         "error": "Ocurrió un error inesperado durante el procesamiento.",
     },
 }
@@ -106,6 +113,8 @@ PROGRESS_STAGES = frozenset({
     "completed",
     "no_results",
     "error",
+    "cancelling",
+    "cancelled",
 })
 
 
@@ -270,6 +279,10 @@ class ProgressState:
 
         return True
 
+class ProcessingCancelled(Exception):
+    """Represent a user-requested cancellation of corpus processing."""
+
+    pass
 
 class ProgressReporter:
     """Publish processing events without accessing Tkinter."""
@@ -277,6 +290,28 @@ class ProgressReporter:
     def __init__(self, event_queue):
 
         self.event_queue = event_queue
+
+        self._cancel_event = Event()
+
+    @property
+    def cancellation_requested(self):
+        """Return whether corpus cancellation has been requested."""
+        return self._cancel_event.is_set()
+
+    def request_cancel(self):
+        """Request cooperative cancellation of corpus processing."""
+        self._cancel_event.set()
+
+    def check_cancelled(self):
+        """Interrupt processing at a safe cancellation checkpoint."""
+        if self.cancellation_requested:
+            raise ProcessingCancelled()
+
+    def report_cancelled(self):
+        """Report cooperative termination of the worker thread."""
+        self.event_queue.put(
+            ("cancelled", None)
+        )
 
     def start_score(self, filename):
         """Report the beginning of score processing."""
@@ -338,6 +373,7 @@ class ProgressWindow:
         self._worker_done = False
         self._worker_result = None
         self._worker_error = None
+        self._worker_cancelled = False
 
         self.language = language
 
@@ -346,6 +382,7 @@ class ProgressWindow:
         # Create the progress window.
 
         self.root = tk.Tk()
+        self.root.withdraw()
 
         self.root.title(
             self.strings["window_title"]
@@ -418,6 +455,9 @@ class ProgressWindow:
         self.refresh()
 
         self._center_window()
+
+        # Show the window only after completing its layout.
+        self.root.deiconify()
 
         self._update_timer()
 
@@ -702,6 +742,23 @@ class ProgressWindow:
             pady=(18, 0)
         )
 
+        # Cancellation action.
+
+        self.cancel_button = FixedColorAction(
+            main,
+            text=self.strings["cancel"],
+            command=self.request_cancel,
+            enabled=True,
+            active_color="#A94442",
+            disabled_color=PALETTE["disabled"],
+            text_color="#FFFFFF"
+        )
+
+        self.cancel_button.pack(
+            anchor="center",
+            pady=(18, 0)
+        )
+
     def _add_divider(self, parent):
         """Add a horizontal divider."""
 
@@ -868,9 +925,20 @@ class ProgressWindow:
 
             self.score_counter_var.set("")
 
-        self.stage_var.set(
-            self.strings[self.state.stage]
-        )
+        if (
+            self.reporter.cancellation_requested
+            and not self._worker_done
+        ):
+
+            self.stage_var.set(
+                self.strings["cancelling"]
+            )
+
+        else:
+
+            self.stage_var.set(
+                self.strings[self.state.stage]
+            )
 
     def start_score(self, filename):
         """Register and display the beginning of a score analysis."""
@@ -895,6 +963,22 @@ class ProgressWindow:
         self.refresh()
 
 
+    def request_cancel(self):
+        """Request cancellation without interrupting worker cleanup."""
+
+        if self._closed or self._worker_done:
+
+            return
+
+        if self.reporter.cancellation_requested:
+
+            return
+
+        self.reporter.request_cancel()
+
+        self.cancel_button.set_enabled(False)
+
+        self.set_stage("cancelling")
 
     def close(self):
         """Stop scheduled callbacks and destroy the progress window."""
@@ -977,6 +1061,10 @@ class ProgressWindow:
                     *args,
                     **kwargs
                 )
+
+            except ProcessingCancelled:
+
+                reporter.report_cancelled()
 
             except BaseException as error:
 
@@ -1065,6 +1153,10 @@ class ProgressWindow:
                     "The processing worker terminated "
                     "without reporting a final result."
                 )
+
+            if self._worker_cancelled:
+
+                raise ProcessingCancelled()
 
             return self._worker_result
 
@@ -1201,6 +1293,15 @@ class ProgressWindow:
 
                     self._register_worker_error(payload)
 
+                elif event == "cancelled":
+
+                    self._worker_done = True
+
+                    self._worker_cancelled = True
+
+                    self.state.current_file = ""
+
+                    self.set_stage("cancelled")
 
                 elif event == "done":
 
@@ -1210,15 +1311,25 @@ class ProgressWindow:
 
                         self.state.validate_completion()
 
-                        self._worker_result = payload
+                        if self.reporter.cancellation_requested:
 
-                        if self.state.processed == 0:
+                            self._worker_cancelled = True
 
-                            self.set_stage("no_results")
+                            self.state.current_file = ""
+
+                            self.set_stage("cancelled")
 
                         else:
 
-                            self.set_stage("completed")
+                            self._worker_result = payload
+
+                            if self.state.processed == 0:
+
+                                self.set_stage("no_results")
+
+                            else:
+
+                                self.set_stage("completed")
 
 
                 # Ignore further graphical updates after a critical error.

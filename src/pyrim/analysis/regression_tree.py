@@ -22,6 +22,11 @@ import matplotlib
 matplotlib.use('TkAgg')
 
 from matplotlib import pyplot as plt
+from matplotlib.offsetbox import (
+    TextArea,
+    VPacker,
+    AnnotationBbox
+)
 from sklearn.tree import DecisionTreeRegressor
 from sklearn.model_selection import (
     KFold,
@@ -42,7 +47,8 @@ def build_regression_tree(
     max_depth=4,
     min_samples_split=4,
     min_samples_leaf=2,
-    random_state=42
+    random_state=42,
+    min_leaves=None
 ):
     """Build a regression tree to predict mapped difficulty levels.
 
@@ -64,6 +70,9 @@ def build_regression_tree(
             required at a leaf node. Defaults to 2.
         random_state (int): Random seed used for reproducibility.
             Defaults to 42.
+            min_leaves (int or None): Requested minimum number of
+            terminal nodes, subject to corpus size and tree
+            growth constraints. Defaults to None.
 
     Returns:
         dict: Dictionary containing the fitted regression tree,
@@ -178,6 +187,33 @@ def build_regression_tree(
         ).astype(int)
 
         alphas = alphas[selected]
+
+    # --- Restrict pruning candidates to the required leaf count ---
+
+    if min_leaves is not None:
+
+        # Determine the maximum attainable number of leaves.
+        initial_tree.fit(X, y)
+        available_leaves = initial_tree.get_n_leaves()
+
+        # Preserve feasibility under the existing growth constraints.
+        required_leaves = min(min_leaves, available_leaves)
+
+        valid_alphas = []
+
+        for alpha in alphas:
+
+            candidate = DecisionTreeRegressor(
+                **params,
+                ccp_alpha=float(alpha)
+            )
+
+            candidate.fit(X, y)
+
+            if candidate.get_n_leaves() >= required_leaves:
+                valid_alphas.append(alpha)
+
+        alphas = np.asarray(valid_alphas, dtype=float)
 
     # --- Select the cost-complexity pruning parameter ---
 
@@ -297,15 +333,15 @@ def save_regression_tree_image(
     if language.lower() == "en":
 
         title = "Regression Tree for Mapped Difficulty Levels"
-        prediction_label = "Predicted level"
-        samples_label = "Samples"
+        prediction_label = "Prediction"
+        samples_label = "samples"
 
     else:
 
         # Use Spanish labels for all other language codes.
         title = "Árbol de regresión de niveles de dificultad mapeados"
-        prediction_label = "Nivel predicho"
-        samples_label = "Muestras"
+        prediction_label = "Predicción"
+        samples_label = "muestras"
 
     # --- Retrieve the fitted regression tree ---
 
@@ -465,6 +501,21 @@ def save_regression_tree_image(
 
     # --- Configure regression tree colors ---
 
+        # --- Adjust figure width to the number of terminal nodes ---
+
+    # Allocate sufficient horizontal space for each leaf label.
+    # Preserve the original minimum figure width and height.
+
+    figure_width = max(
+        14.0,
+        3.5 * n_leaves
+    )
+
+    fig.set_size_inches(
+        figure_width,
+        8.0
+    )
+
     # Define the colors of the left and right branches.
     left_line_color = "#808080"
 
@@ -612,17 +663,8 @@ def save_regression_tree_image(
                 tree_structure.value[node][0][0]
             )
 
-            # --- Format the leaf node label ---
+            # --- Configure the leaf node background and border ---
 
-            # Display the prediction with two decimal places
-            # without modifying its underlying numerical value.
-            text = (
-                f"{prediction_label} = "
-                f"{prediction:.2f}\n"
-                f"{samples_label}: {samples}"
-            )
-
-            # Configure the leaf node's background and border.
             bbox = dict(
                 boxstyle="round,pad=0.5",
                 facecolor=leaf_face_color,
@@ -632,17 +674,59 @@ def save_regression_tree_image(
 
         # --- Draw the current tree node ---
 
-        # Display the node label at its calculated position,
-        # using centered text and the configured bounding box.
-        ax.text(
-            x,
-            y,
-            text,
-            ha="center",
-            va="center",
-            fontsize=10,
-            bbox=bbox
-        )
+        if is_leaf:
+
+            # Format the sample count as secondary information.
+            samples_text = TextArea(
+                f"({samples_label}: {samples})",
+                textprops=dict(
+                    fontsize=8,
+                    fontstyle="italic",
+                    horizontalalignment="center"
+                )
+            )
+
+            # Emphasize the predicted difficulty level.
+            prediction_text = TextArea(
+                f"{prediction_label} = {prediction:.2f}",
+                textprops=dict(
+                    fontsize=12,
+                    fontweight="bold",
+                    horizontalalignment="center"
+                )
+            )
+
+            # Arrange both labels vertically within the leaf node.
+            leaf_content = VPacker(
+                children=[samples_text, prediction_text],
+                align="center",
+                pad=0,
+                sep=3
+            )
+
+            # Draw the leaf node with independent text formatting.
+            leaf_box = AnnotationBbox(
+                leaf_content,
+                (x, y),
+                frameon=True,
+                box_alignment=(0.5, 0.5),
+                bboxprops=bbox
+            )
+
+            ax.add_artist(leaf_box)
+
+        else:
+
+            # Preserve the original decision node representation.
+            ax.text(
+                x,
+                y,
+                text,
+                ha="center",
+                va="center",
+                fontsize=10,
+                bbox=bbox
+            )
 
     # --- Add the PyRIM logo to the figure ---
 

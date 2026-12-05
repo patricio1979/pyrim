@@ -15,6 +15,7 @@ from pyrim.gui.progress import (
     ProgressState,
     ProgressReporter,
     ProgressWindow,
+    ProcessingCancelled,
 )
 
 
@@ -599,6 +600,54 @@ class TestProgressReporter(unittest.TestCase):
         )
 
 
+    def test_initial_cancellation_state(self):
+        """Initialize the reporter without a cancellation request."""
+
+        self.assertFalse(
+            self.reporter.cancellation_requested
+        )
+
+        self.reporter.check_cancelled()
+
+    def test_request_cancel(self):
+        """Activate the cooperative cancellation signal."""
+
+        self.reporter.request_cancel()
+
+        self.assertTrue(
+            self.reporter.cancellation_requested
+        )
+
+        # Repeated requests must preserve the cancellation state.
+
+        self.reporter.request_cancel()
+
+        self.assertTrue(
+            self.reporter.cancellation_requested
+        )
+
+    def test_check_cancelled_raises_exception(self):
+        """Raise the specific exception after cancellation."""
+
+        self.reporter.request_cancel()
+
+        with self.assertRaises(ProcessingCancelled):
+
+            self.reporter.check_cancelled()
+
+    def test_report_cancelled(self):
+        """Publish cancellation as a distinct terminal event."""
+
+        self.reporter.report_cancelled()
+
+        self.assertEqual(
+            self.reporter.event_queue.get_nowait(),
+            ("cancelled", None)
+        )
+
+        self.assertTrue(
+            self.reporter.event_queue.empty()
+        )
 
 class TestProgressEventHandling(unittest.TestCase):
 
@@ -618,6 +667,10 @@ class TestProgressEventHandling(unittest.TestCase):
 
         window.event_queue = Queue()
 
+        window.reporter = ProgressReporter(
+            window.event_queue
+        )
+
         window._closed = False
 
         window._poll_id = None
@@ -631,6 +684,8 @@ class TestProgressEventHandling(unittest.TestCase):
         window._worker_result = None
 
         window._worker_error = None
+
+        window._worker_cancelled = False
 
         return window
 
@@ -675,6 +730,77 @@ class TestProgressEventHandling(unittest.TestCase):
         self.assertIsNone(window._worker_error)
 
         window.root.quit.assert_called_once()
+
+    def test_cancelled_corpus_with_pending_scores(self):
+        """Accept cancellation without counting pending scores as failures."""
+
+        window = self.make_window(total=5)
+
+        self.enqueue_scores(
+            window,
+            [True, True]
+        )
+
+        window.reporter.start_score("interrupted.musicxml")
+
+        window.reporter.request_cancel()
+
+        window.reporter.report_cancelled()
+
+        window._poll_events()
+
+        self.assertEqual(window.state.processed, 2)
+        self.assertEqual(window.state.failed, 0)
+        self.assertEqual(window.state.remaining, 3)
+        self.assertEqual(window.state.percentage, 40.0)
+        self.assertEqual(window.state.current_file, "")
+        self.assertEqual(window.state.stage, "cancelled")
+
+        self.assertTrue(window._worker_done)
+        self.assertTrue(window._worker_cancelled)
+        self.assertIsNone(window._worker_result)
+        self.assertIsNone(window._worker_error)
+
+        self.assertTrue(window.event_queue.empty())
+
+        window.root.quit.assert_called_once()
+
+
+    def test_cancellation_before_done_event(self):
+        """Discard completed results when cancellation was requested."""
+
+        window = self.make_window(total=3)
+
+        self.enqueue_scores(
+            window,
+            [True, True, True]
+        )
+
+        result = object()
+
+        window.reporter.report_done(result)
+
+        # Request cancellation before the GUI consumes the terminal event.
+
+        window.reporter.request_cancel()
+
+        window._poll_events()
+
+        self.assertEqual(window.state.processed, 3)
+        self.assertEqual(window.state.failed, 0)
+        self.assertEqual(window.state.remaining, 0)
+        self.assertEqual(window.state.percentage, 100.0)
+        self.assertEqual(window.state.stage, "cancelled")
+
+        self.assertTrue(window._worker_done)
+        self.assertTrue(window._worker_cancelled)
+        self.assertIsNone(window._worker_result)
+        self.assertIsNone(window._worker_error)
+
+        self.assertTrue(window.event_queue.empty())
+
+        window.root.quit.assert_called_once()
+
 
     def test_partial_processing_failures(self):
         """Complete a corpus containing failed scores."""
@@ -1253,6 +1379,8 @@ class TestProgressLifecycle(unittest.TestCase):
 
         window._worker_error = None
 
+        window._worker_cancelled = False
+
         return window
 
     def test_worker_initialization(self):
@@ -1702,6 +1830,49 @@ class TestProgressLifecycle(unittest.TestCase):
 
         self.assertTrue(window._closed)
 
+
+    def test_run_propagates_cancellation(self):
+        """Propagate cancellation after worker termination and cleanup."""
+
+        window = self.make_window()
+
+        worker = Mock()
+
+        worker.is_alive.return_value = False
+
+        def simulate_start(*args, **kwargs):
+
+            window._worker = worker
+
+            window._worker_done = True
+
+            window._worker_cancelled = True
+
+        window.start_worker = Mock(
+            side_effect=simulate_start
+        )
+
+        with self.assertRaises(ProcessingCancelled):
+
+            window.run(
+                lambda reporter: None
+            )
+
+        worker.join.assert_called_once()
+
+        window.root.mainloop.assert_called_once()
+
+        window.root.destroy.assert_called_once()
+
+        self.assertTrue(window._closed)
+
+        self.assertTrue(window._worker_cancelled)
+
+        self.assertIsNone(window._worker_result)
+
+        self.assertIsNone(window._worker_error)
+
+
     def test_run_propagates_worker_exception(self):
         """Propagate a worker exception after normal thread termination."""
 
@@ -1831,6 +2002,79 @@ class TestProgressWindowIntegration(unittest.TestCase):
         self.assertFalse(
             window._worker.is_alive()
         )
+
+
+    def test_cancel_button_disables_after_activation(self):
+        """Disable the cancellation button after its activation."""
+
+        window = self.make_window(total=3)
+
+        self.assertTrue(window.cancel_button._enabled)
+
+        self.assertFalse(
+            window.reporter.cancellation_requested
+        )
+
+        # Activate the button through its keyboard handler.
+
+        window.cancel_button._on_key(None)
+
+        self.assertTrue(
+            window.reporter.cancellation_requested
+        )
+
+        self.assertFalse(window.cancel_button._enabled)
+
+        self.assertEqual(
+            window.state.stage,
+            "cancelling"
+        )
+
+        self.assertEqual(
+            window.stage_var.get(),
+            PROGRESS_TRANSLATIONS["en"]["cancelling"]
+        )
+
+
+    def test_cancelling_message_survives_progress_updates(self):
+        """Preserve the cancellation message during progress updates."""
+
+        for language in ("en", "es"):
+
+            with self.subTest(language=language):
+
+                window = self.make_window(
+                    total=3,
+                    language=language
+                )
+
+                window.start_score("score.musicxml")
+
+                window.request_cancel()
+
+                for stage in (
+                    "calculating_information",
+                    "calculating_ink",
+                    "recording_results"
+                ):
+
+                    window.set_stage(stage)
+
+                    self.assertEqual(
+                        window.stage_var.get(),
+                        PROGRESS_TRANSLATIONS[language]["cancelling"]
+                    )
+
+                window.finish_score(True)
+
+                self.assertEqual(
+                    window.stage_var.get(),
+                    PROGRESS_TRANSLATIONS[language]["cancelling"]
+                )
+
+                self.assertFalse(window.cancel_button._enabled)
+
+                window.close()
 
     def test_real_worker_thread(self):
         """Execute processing outside the main graphical thread."""
@@ -2136,7 +2380,6 @@ class TestProgressWindowIntegration(unittest.TestCase):
                 )
 
                 self.assert_closed(window)
-
 
 
 

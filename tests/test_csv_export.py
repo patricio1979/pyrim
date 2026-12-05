@@ -55,7 +55,7 @@ class TestCSVExport(unittest.TestCase):
                 return list(csv.reader(file))
 
     def test_english_headers(self):
-        """Preserve the ten English result columns."""
+        """Verify the nine English result columns."""
         rows = self.export_csv("en")
 
         expected = [
@@ -66,15 +66,14 @@ class TestCSVExport(unittest.TestCase):
             "Fifths",
             "Bits per MRU",
             "Free Energy",
-            "PCA ranking",
-            "Zscore",
-            "difficulty levels",
+            "Difficulty Levels",
+            "Z-Score",
         ]
 
         self.assertIn(expected, rows)
 
     def test_spanish_headers(self):
-        """Preserve the ten Spanish result columns."""
+        """Verify the nine Spanish result columns."""
         rows = self.export_csv("es")
 
         expected = [
@@ -85,9 +84,8 @@ class TestCSVExport(unittest.TestCase):
             "Quintas",
             "Bits por ULM",
             "Energía Libre",
-            "Orden PCA",
-            "puntaje Z",
-            "niveles de dificultad",
+            "Niveles de dificultad",
+            "Z-Score",
         ]
 
         self.assertIn(expected, rows)
@@ -102,8 +100,18 @@ class TestCSVExport(unittest.TestCase):
         self.assertIn(["Instrument", "Piano"], rows)
         self.assertIn(["Tactus level", "2"], rows)
 
-        self.assertIn(["Files processed", "1"], rows)
-        self.assertIn(["Files not processed", "2"], rows)
+        self.assertIn(["Files processed", "1/3"], rows)
+        self.assertFalse(
+            any(row and row[0] == "Files not processed" for row in rows)
+        )
+
+        spanish_rows = self.export_csv("es")
+
+        self.assertIn(["Archivos procesados", "1/3"], spanish_rows)
+        self.assertFalse(
+            any(row and row[0] == "Archivos no procesados"
+                for row in spanish_rows)
+        )
 
         self.assertIn(
             ["Variance explained by PC1", "82.2%"],
@@ -127,9 +135,8 @@ class TestCSVExport(unittest.TestCase):
                 "2.346",
                 "6.789",
                 "3.457",
-                "1",
-                "0.1235",
                 "2",
+                "0.123",
             ],
             rows,
         )

@@ -105,7 +105,7 @@ TRANSLATIONS = {
         'subtitle': 'Índice de Legibilidad Musical',
         'section_corpus': 'Corpus',
         'section_parameters': 'Parámetros de análisis',
-        'section_engraving': 'Parámetros de grabado musical',
+        'section_engraving': 'Parámetros de estilo',
         'page_layout': 'Configuración de página',
         'original_page_size': 'Utilizar tamaño original del MusicXML',
         'standard_page_size': 'Utilizar tamaño de página definido',
@@ -114,7 +114,7 @@ TRANSLATIONS = {
         'page_width': 'Ancho de página (mm)',
         'page_height': 'Alto de página (mm)',
         'staff_height': 'Altura del pentagrama (mm)',
-        'rasterization_dpi': 'Resolución de rasterización (DPI)',
+        'rasterization_dpi': 'Resolución (DPI)',
         'page_size_names': {
             'letter': 'Carta US',
             'a4': 'A4',
@@ -567,10 +567,14 @@ def show_no_results(total_files, language='en'):
 
 
 
-def gui():
+def gui(previous_config=None):
     """Collect thirteen configuration values; return None on cancellation."""
-    lang = 'en'
-    selected_folder = None
+
+    lang = previous_config[0] if previous_config is not None else 'en'
+
+    selected_folder = (
+        previous_config[1] if previous_config is not None else None
+    )
     result = None
     c = PALETTE
 
@@ -597,13 +601,39 @@ def gui():
         'Numeric.TEntry',
         font=(FONT_FAMILY, 18, 'bold'),
         padding=(10, 8, 8, 8),
+        fieldbackground='#FFFFFF',
+        foreground=c['text'],
     )
+
     style.configure(
         'Instrument.TEntry',
         font=(FONT_FAMILY, 16),
         padding=(10, 8, 8, 8),
-        fieldbackground=c['input'],
+        fieldbackground='#FFFFFF',
         foreground=c['text'],
+    )
+
+    style.configure(
+        'Input.TCombobox',
+        padding=(10, 8, 8, 8),
+        fieldbackground='#FFFFFF',
+        foreground=c['text'],
+        background='#FFFFFF',
+        arrowcolor=c['text'],
+    )
+
+    style.map(
+        'Input.TCombobox',
+        fieldbackground=[
+            ('disabled', c['background']),
+            ('readonly', '#FFFFFF'),
+        ],
+        selectbackground=[
+            ('readonly', '#FFFFFF'),
+        ],
+        selectforeground=[
+            ('readonly', c['text']),
+        ],
     )
 
     localized = {}
@@ -900,7 +930,14 @@ def gui():
         row=0, column=0, columnspan=2, sticky='w', pady=(0, 8)
     )
 
-    folder_var = tk.StringVar(root, value=TRANSLATIONS[lang]['no_folder'])
+    folder_var = tk.StringVar(
+        root,
+        value=(
+            selected_folder
+            if selected_folder is not None
+            else TRANSLATIONS[lang]['no_folder']
+        )
+    )
     folder_frame = tk.Frame(
         corpus, bg=c['background'],
         highlightbackground=c['line'], highlightthickness=1,
@@ -938,7 +975,10 @@ def gui():
 
     field_label(corpus, 'instrument').grid(row=2, column=0, columnspan=2,
                                            sticky='w', pady=(18, 8))
-    instrument_entry = standard_entry(corpus, 'piano')
+    instrument_entry = standard_entry(
+        corpus,
+        previous_config[2] if previous_config is not None else 'piano'
+    )
     instrument_entry.grid(row=3, column=0, columnspan=2, sticky='ew', ipady=9)
 
     # Analysis parameters card
@@ -948,7 +988,10 @@ def gui():
 
     field_label(params, 'tactus_label').grid(row=0, column=0, sticky='w', pady=(0, 10))
 
-    tactus_var = tk.IntVar(root, value=1)
+    tactus_var = tk.IntVar(
+        root,
+        value=int(previous_config[4]) if previous_config is not None else 1
+    )
     tactus_row = tk.Frame(params, bg=c['card'])
     tactus_row.grid(row=1, column=0, sticky='ew')
     tactus_cards = []
@@ -1050,20 +1093,35 @@ def gui():
     bpm_group = tk.Frame(numeric_row, bg=c['card'])
     bpm_group.grid(row=0, column=0, sticky='ew', padx=(0, 22))
     field_label(bpm_group, 'bpm_label').pack(fill='x', pady=(0, 8))
-    bpm_entry = numeric_entry(bpm_group, '60', digits_check)
+    bpm_entry = numeric_entry(
+        bpm_group,
+        str(previous_config[3]) if previous_config is not None else '60',
+        digits_check
+    )
     bpm_entry.pack(fill='x', ipady=2)
 
     difficulty_group = tk.Frame(numeric_row, bg=c['card'])
     difficulty_group.grid(row=0, column=1, sticky='ew')
     field_label(difficulty_group, 'difficulty_label').pack(fill='x', pady=(0, 8))
-    difficulty_entry = numeric_entry(difficulty_group, '3', digits_check)
+    difficulty_entry = numeric_entry(
+        difficulty_group,
+        str(previous_config[7]) if previous_config is not None else '3',
+        digits_check
+    )
     difficulty_entry.pack(fill='x', ipady=2)
 
     inner_divider = tk.Frame(params, bg=c['line'], height=1)
     inner_divider.grid(row=3, column=0, sticky='ew', pady=(20, 16))
 
-    only_rhythm_pitch = tk.BooleanVar(root, value=False)
-    generate_regression = tk.BooleanVar(root, value=False)
+    only_rhythm_pitch = tk.BooleanVar(
+        root,
+        value=previous_config[5] if previous_config is not None else False
+    )
+
+    generate_regression = tk.BooleanVar(
+        root,
+        value=previous_config[6] if previous_config is not None else False
+    )
 
     toggle_rp = tk.Checkbutton(
         params,
@@ -1227,8 +1285,10 @@ def gui():
 
     page_size_combo = ttk.Combobox(
         engraving,
+        style='Input.TCombobox',
         state='readonly',
         font=(FONT_FAMILY, 13),
+        justify='left',
         width=20,
         values=tuple(
             TRANSLATIONS[lang]['page_size_names'].values()
@@ -1241,7 +1301,7 @@ def gui():
         row=3,
         column=0,
         sticky='ew',
-        ipady=5
+        ipady=2
     )
 
     # --- Physical page dimensions ---
@@ -1394,8 +1454,10 @@ def gui():
             str(dpi)
             for dpi in SUPPORTED_RASTERIZATION_DPI
         ),
+        style='Input.TCombobox',
         state='readonly',
         font=(FONT_FAMILY, 16, 'bold'),
+        justify='left',
         width=8
     )
 
@@ -1403,7 +1465,7 @@ def gui():
         row=9,
         column=0,
         sticky='ew',
-        ipady=5
+        ipady=2
     )
 
 
@@ -1530,6 +1592,23 @@ def gui():
         '<<ComboboxSelected>>',
         on_page_size_selected
     )
+
+    # Prevent scrolling from changing combobox selections.
+    def scroll_over_combo(event):
+        scroll_form(event)
+        return 'break'
+
+    def trackpad_over_combo(event):
+        scroll_trackpad(event)
+        return 'break'
+
+    for combo in (page_size_combo, rasterization_dpi_combo):
+        combo.bind('<MouseWheel>', scroll_over_combo)
+        combo.bind('<Button-4>', scroll_over_combo)
+        combo.bind('<Button-5>', scroll_over_combo)
+
+        if tk_major >= 9:
+            combo.bind('<TouchpadScroll>', trackpad_over_combo)
 
     original_page_radio.configure(
         command=refresh_page_layout
@@ -1695,7 +1774,10 @@ def gui():
         footer_right,
         text=TRANSLATIONS[lang]['process'],
         command=process_and_close,
-        enabled=False,
+        enabled=(
+            selected_folder is not None
+            and os.path.isdir(selected_folder)
+        ),
         active_color=c['generate_active'],
         disabled_color=c['disabled'],
     )

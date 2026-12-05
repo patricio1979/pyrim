@@ -96,5 +96,46 @@ class TestRegressionTree(unittest.TestCase):
             build_regression_tree(data)
 
 
+    def test_minimum_leaves(self):
+        """Preserve the requested minimum number of leaves."""
+        report = build_regression_tree(
+            self.results,
+            min_leaves=3
+        )
+
+        self.assertGreaterEqual(
+            report["tree"].get_n_leaves(),
+            3
+        )
+
+    def test_unattainable_minimum_leaves(self):
+        """Preserve the maximum feasible number of leaves."""
+        report = build_regression_tree(
+            self.results,
+            min_leaves=10
+        )
+
+        self.assertEqual(
+            report["tree"].get_n_leaves(),
+            3
+        )
+
+    def test_minimum_leaves_constant_target(self):
+        """Preserve a single leaf when all targets are identical."""
+        data = [row.copy() for row in self.results]
+
+        for row in data:
+            row[9] = 2
+
+        report = build_regression_tree(
+            data,
+            min_leaves=3
+        )
+
+        self.assertEqual(
+            report["tree"].get_n_leaves(),
+            1
+        )
+
 if __name__ == "__main__":
     unittest.main()

@@ -70,7 +70,7 @@ else:
 # --- Build the PyInstaller argument list ---
 
 args = [
-    str(PROJECT_ROOT / "run_pyrim.py"),
+    str(PACKAGE_ROOT / "app.py"),
 
     "--name=PyRIM",
 
@@ -79,6 +79,7 @@ args = [
 
     # Build a graphical application without a console.
     "--windowed",
+    "--clean",
 
     # Include the internal Python package.
     f"--paths={PROJECT_ROOT / 'src'}",

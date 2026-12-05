@@ -1,7 +1,7 @@
 """Export PyRIM analysis results and metadata to CSV files.
 
-This module saves the five RIM indicators, PCA rankings, PC1 scores,
-and mapped difficulty levels for each analyzed musical score.
+This module saves the five RIM indicators, mapped difficulty
+levels, and PC1 scores for each analyzed musical score.
 
 The CSV output includes corpus information, instrument, tactus level,
 application version, generation date, and processed and unprocessed
@@ -26,7 +26,7 @@ def save_results_to_csv(info, res):
     PCA information, and a table containing the results
     for each analyzed musical score.
 
-    The results table contains ten columns:
+    The results table contains nine columns:
         1. File name
         2. Title
         3. MRU
@@ -34,9 +34,8 @@ def save_results_to_csv(info, res):
         5. Fifths
         6. Bits per MRU
         7. Free Energy
-        8. PCA ranking
-        9. Zscore
-        10. Mapped difficulty levels
+        8. Difficulty Levels
+        9. Z-Score
 
     Column headers and metadata labels are selected
     according to the application language.
@@ -94,7 +93,7 @@ def save_results_to_csv(info, res):
     # Select English labels when the application language is "en".
     if info[0].lower() == 'en':
 
-        # Define the ten output columns in their original order.
+        # Define the nine English output columns.
         fieldnames = [
             'File name',
             'Title',
@@ -103,9 +102,8 @@ def save_results_to_csv(info, res):
             'Fifths',
             'Bits per MRU',
             'Free Energy',
-            'PCA ranking',
-            'Zscore',
-            'difficulty levels'
+            'Difficulty Levels',
+            'Z-Score'
         ]
 
         # --- Define English metadata labels ---
@@ -147,9 +145,6 @@ def save_results_to_csv(info, res):
             'processed':
                 'Files processed',
 
-            'not_processed':
-                'Files not processed',
-
             # --- Regression tree metadata labels ---
 
             'regression_metadata':
@@ -167,7 +162,7 @@ def save_results_to_csv(info, res):
         # --- Define Spanish CSV column headers ---
 
         # Use Spanish labels for all other language codes.
-        # Preserve the ten output columns in their original order.
+        # Define the nine Spanish output columns.
         fieldnames = [
             'Nombre del archivo',
             'Título',
@@ -176,9 +171,8 @@ def save_results_to_csv(info, res):
             'Quintas',
             'Bits por ULM',
             'Energía Libre',
-            'Orden PCA',
-            'puntaje Z',
-            'niveles de dificultad'
+            'Niveles de dificultad',
+            'Z-Score'
         ]
 
         # --- Define Spanish metadata labels ---
@@ -219,9 +213,6 @@ def save_results_to_csv(info, res):
 
             'processed':
                 'Archivos procesados',
-
-            'not_processed':
-                'Archivos no procesados',
 
             # --- Regression tree metadata labels ---
 
@@ -290,16 +281,10 @@ def save_results_to_csv(info, res):
 
         # --- Write file processing counts ---
 
-        # Record the number of successfully processed files.
+        # Record successfully processed files relative to the total.
         writer.writerow([
             meta_labels['processed'],
-            processed_files
-        ])
-
-        # Record the number of files reported as unprocessed.
-        writer.writerow([
-            meta_labels['not_processed'],
-            unprocessed_files
+            f"{processed_files}/{processed_files + unprocessed_files}"
         ])
 
         # --- Write PCA metadata ---
@@ -351,7 +336,8 @@ def save_results_to_csv(info, res):
             fieldnames=fieldnames
         )
 
-        # Write the ten column headers in their original order.
+        # Write the nine column headers in their defined order.
+
         dict_writer.writeheader()
 
         # --- Write individual score results ---
@@ -400,14 +386,11 @@ def save_results_to_csv(info, res):
 
                     # --- PCA and mapped difficulty results ---
 
-                    'PCA ranking':
-                        row[7],
+                    'Difficulty Levels':
+                        row[9],
 
-                    'Zscore':
-                        round(row[8], 4),
-
-                    'difficulty levels':
-                        row[9]
+                    'Z-Score':
+                        round(row[8], 3)
                 }
 
                 # --- Write the English results record ---
@@ -452,14 +435,11 @@ def save_results_to_csv(info, res):
 
                     # --- PCA and mapped difficulty results ---
 
-                    'Orden PCA':
-                        row[7],
+                    'Niveles de dificultad':
+                        row[9],
 
-                    'puntaje Z':
-                        round(row[8], 4),
-
-                    'niveles de dificultad':
-                        row[9]
+                    'Z-Score':
+                        round(row[8], 3)
                 }
 
                 # --- Write the Spanish results record ---

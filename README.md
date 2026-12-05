@@ -14,11 +14,37 @@
 
 ## 🇺🇸 English
 
-**pyRIM** is an open-source Python implementation of the **Readability Index for Music (RIM)**, or *Índice de Legibilidad Musical (ÍLeMus)*: a cognitive and mathematical approach to estimating the complexity of **written music in Common Western Music Notation (CWMN)**.
+### Clone the repository and build the installer
+
+**macOS / Linux**
+
+```bash
+git clone https://github.com/patricio1979/pyrim.git
+cd pyrim
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -e ".[distribution]"
+python installer.py
+```
+
+**Windows (PowerShell)**
+
+```powershell
+git clone https://github.com/patricio1979/pyrim.git
+cd pyrim
+py -m venv .venv
+.venv\Scripts\Activate.ps1
+python -m pip install -e ".[distribution]"
+python installer.py
+```
+
+Use Python 3.12 or later. The distribution is generated under `dist/`. See [Requirements and installation](#en-requirements-and-installation) for details.
+
+Prebuilt distributions are planned for macOS (32-bit and 64-bit) and Windows (64-bit).
+
+**pyRIM** is an open-source Python implementation of the **Readability Index for Music (RIM)**, or *Índice de Legibilidad Musical (ÍLeMus)*: a cognitive and mathematical approach to assesing the complexity of written music in **Common Western Music Notation (CWMN)**.
 
 It analyses digitally encoded musical scores, computes five indicators, and produces **corpus-relative complexity rankings** using principal component analysis (PCA). An optional regression-tree analysis explores a corpus-relative difficulty grouping. The intended maximum number of difficulty levels is configurable (default is three).
-
-> **Scope:** RIM estimates properties of *musical notation*, integrating the overall difficulty and complexity of a fragment of music notation. Its outputs should be interpreted in relation to the selected corpus, instrument, reading level, and encoding quality.
 
 **Repository:** <https://github.com/patricio1979/pyrim><br>
 **Release documented here:** **v0.09 Open Beta** (`pyRIM v0.09 beta_open`; Python package version `0.9.0b0`)<br>
@@ -29,11 +55,11 @@ It analyses digitally encoded musical scores, computes five indicators, and prod
 <a id="en-contents"></a>
 ### Contents
 
+- [Requirements and installation](#en-requirements-and-installation)
 - [Release notes: v0.09 Open Beta](#en-release-notes-v009-open-beta)
 - [Overview](#en-overview)
 - [The five RIM indicators](#en-the-five-rim-indicators)
 - [Features and input formats](#en-features-and-input-formats)
-- [Requirements and installation](#en-requirements-and-installation)
 - [Quick start](#en-quick-start)
 - [Understanding the results](#en-understanding-the-results)
 - [Method and processing pipeline](#en-method-and-processing-pipeline)
@@ -49,6 +75,16 @@ It analyses digitally encoded musical scores, computes five indicators, and prod
 ### Release notes: v0.09 Open Beta
 
 **December 2026.** This release consolidates scientific computation, MusicXML processing, corpus analysis, graphical interaction, physical engraving and software distribution. These notes distinguish validated behavior from pending verification; they do not replace a commit-by-commit changelog.
+
+#### Latest integrated update — 3 December 2026
+
+- **Cooperative cancellation:** the progress window includes a **Cancel** button. It disables itself after activation and displays a cancellation message while the current operation reaches a cancellation checkpoint. PyRIM then returns to the main window with the previous analysis and engraving configuration restored, ready for another analysis.
+- **Graphical controls:** refined combobox appearance and scrolling behaviour; the Spanish interface includes the labels **Parámetros de estilo** and **Resolución (DPI)**.
+- **CSV output:** the current report contains nine columns and presents scores in ascending PC1 order. The last two columns are `Difficulty Levels` and `Z-Score`. The five indicators and Z-Score are rounded to three decimal places. Difficulty levels are integers. The `Files processed` metadata field reports the number of successfully processed scores relative to the total number discovered.
+- **Regression tree:** the user-selected maximum number of difficulty levels also informs the minimum number of terminal leaves sought by pruning, within the capacity of the fitted tree. Terminal nodes display the continuous difficulty prediction in bold and the number of samples above it in italics.
+- **Rasterization performance:** the artificial per-page delay is disabled by setting `PAGE_PROCESSING_DELAY = 0.0`. In the reference 19-score profiling run, corpus processing time decreased from 4.593 to 4.291 seconds (approximately 6.6%).
+- **Automated tests:** 243 tests confirmed in the reference environment, including 82 progress-controller tests. The added tests cover the regression-tree leaf constraint and cooperative cancellation.
+- **Launcher and distribution:** `python pyrim.py` launches the application from the repository root. The PyInstaller build helper uses `src/pyrim/app.py` as its entry point and includes the package source path.
 
 <a id="en-1-scientific-computation-and-methodological-choices"></a>
 #### 1. Scientific computation and methodological choices
@@ -142,6 +178,26 @@ $$
 
 Here $G_{p,i}=0.299R+0.587G+0.114B$ is the weighted grayscale intensity on a white background. The result is expressed in mm²/MRU. The physical area conversion reduces dependence on raster resolution but does not remove dependence on engraving settings. Record page layout, page dimensions, staff height and DPI separately when reporting results; the CSV schema is unchanged.
 
+**Grayscale conversion and equivalent ink coverage.** On an opaque white background, the grayscale intensity of pixel $i$ on page $p$ is calculated from its red, green and blue channels:
+
+$$
+G_{p,i}=0.299R_{p,i}+0.587G^{\mathrm{green}}_{p,i}+0.114B_{p,i}
+$$
+
+The channels range from 0 to 255. The equivalent ink coverage of each pixel is:
+
+$$
+C_{p,i}=1-\frac{G_{p,i}}{255}
+$$
+
+A black pixel contributes 1, a white pixel contributes 0, and intermediate grayscale values contribute proportionally to their darkness. The weighted coverage incorporates partial pixel contributions from antialiasing. The physical area represented by one pixel is $(25.4/DPI)^2$ square millimetres, giving:
+
+$$
+IA=\frac{1}{N_{\mathrm{MRU}}}\left(\frac{25.4}{DPI}\right)^2\sum_{p=1}^{P}\sum_{i=1}^{n_p}\left(1-\frac{G_{p,i}}{255}\right)
+$$
+
+Here $N_{\mathrm{MRU}}$ is the number of metric reading units, $P$ the number of rasterized pages, and $n_p$ the number of pixels on page $p$. Ink Amount is expressed in equivalent square millimetres of ink per MRU (mm²/MRU).
+
 <a id="en-tactus-levels"></a>
 #### Tactus levels
 
@@ -180,7 +236,7 @@ The second and third settings can produce substantially different partitions of 
 
 **Input compatibility:** Uncompressed `.xml` and `.musicxml` are straightforward inputs. The revised `.mxl` workflow reads `META-INF/container.xml`, resolves the packaged score through `rootfile` `full-path`, and includes a corresponding archive path in the pixel-rendering module. End-to-end compatibility still requires testing across different MXL exporters and operating systems; exporting uncompressed MusicXML is a reasonable diagnostic fallback if an archive fails.
 
-MusicXML originating in **MuseScore** is the primary development reference. Outputs from other notation applications may require careful checking, especially for layout, hidden notation, instrument names, and direction elements.
+MusicXML is the primary development reference. Outputs from notation applications may require careful (e.g., layout, instrument names, metronome markings, voicing, etc.).
 
 <a id="en-requirements-and-installation"></a>
 ### Requirements and installation
@@ -188,11 +244,9 @@ MusicXML originating in **MuseScore** is the primary development reference. Outp
 <a id="en-1-prerequisites"></a>
 #### 1. Prerequisites
 
-- **Python 3.12 or later**. The reference environment is Python 3.14.6, macOS 14.5, Apple Silicon (ARM64). Dependency metadata admits Python 3.12 and 3.13; functional testing on those versions remains pending.
+- **Python 3.12 or later**.
 - **Tkinter / Tcl/Tk**, provided by the Python distribution or operating system, and a working desktop environment.
-- **resvg_py**, a Python dependency with a native rasterization extension; no separate resvg executable is required.
-
-`pyproject.toml` declares seven direct dependencies: NumPy, pandas, Matplotlib, scikit-learn, Pillow, Verovio and resvg_py. `requirements.txt` pins 19 runtime and transitive dependencies for the validated reference environment, not a universal cross-platform lock file.
+- **resvg_py**, a Python dependency with a native rasterization extension.
 
 <a id="en-2-clone-and-create-a-virtual-environment"></a>
 #### 2. Clone and create a virtual environment
@@ -262,7 +316,7 @@ Scores may be organized in subfolders; pyRIM discovers eligible files recursivel
 From the cloned repository, with the virtual environment activated:
 
 ```bash
-python run_pyrim.py
+python pyrim.py
 ```
 
 <a id="en-3-configure-the-gui"></a>
@@ -277,13 +331,11 @@ GUI control labels are shown in English here. This documentation does not transl
 5. Select **Tactus Level** 1, 2 or 3.
 6. Set **Maximum Difficulty Levels** (default `3`, valid input `1–999`).
 7. Optionally enable **Only evaluate Rhythm and Pitch classes**. This limits the classes contributing to the information calculation; it does **not** disable MRU, Ink Amount, Fifths or Free Energy.
-8. Optionally enable **Generate Regression Tree**. Confirm that the release's regression-tree module implements the intended mapped-level target.
-9. Configure page layout (standardized or original), page format, staff height and rasterization DPI. The reference defaults are standardized US Letter (215.9 × 279.4 mm), 7 mm and 150 DPI.
+8. Optionally enable **Generate Regression Tree**. This representation allows to see which is the most important indicator for this corpus, and which are the most salient ones -the ones most used to organize the fragments. The tree ends up with the most approximated level of difficulty determined by the user (default three).
+9. Configure page layout (standardized size for all or use the original size when present), page format, staff height and rasterization DPI. The reference defaults are standardized US Letter (215.9 × 279.4 mm), 7 mm and 150 DPI.
 10. Click **Process**. The progress window reports elapsed time, processing stage and counts. Choose the CSV destination when requested; the success dialog shows the saved-results location.
 
-An empty corpus or a corpus with no successfully processed scores produces a notification without CSV export.
-
-The form can scroll independently of the fixed action buttons. Use a mouse wheel, supported trackpad gesture or the scrollbar. **Exit** or closing the window cancels the form without starting processing.
+**Exit** or closing the window cancels the form without starting processing.
 
 Processing time depends on corpus size, score length, notation complexity, and rasterization speed. The GUI requires a desktop environment; it is not designed for a headless server.
 
@@ -298,32 +350,25 @@ Open the CSV in a spreadsheet or import it into Python/R, taking account of the 
 <a id="en-csv-report-structure"></a>
 #### CSV report structure
 
-Report field names below are kept in English rather than translated. The application may localize its own CSV headers according to the selected language.
-
-The output contains labelled sections rather than a single header-and-data table:
+The application may localize its own CSV headers according to the selected language. The output contains labelled sections rather than a single header-and-data table:
 
 1. **RIM Metadata:** corpus folder, instrument, tactus level, application version, generation date, and processed/unprocessed file counts.
 2. **PCA Metadata:** PC1 loadings (in the order MRU, Ink Amount, Fifths, Bits per MRU, Free Energy) and explained variance.
-3. **Main results table:** one record for each successfully processed score.
+3. **Results table:** one record for each successfully processed score.
 
 Main columns in the English report:
 
 | Column | Interpretation |
 | --- | --- |
 | `File name` / `Title` | File identifier and score title, when provided by the MusicXML. |
-| `MRU` | Number of metric reference units. |
-| `Ink Amount` | Grayscale-weighted ink area in mm²/MRU. |
+| `MRU` | The sum of all Music Reading Units. |
+| `Ink Amount` | Grayscale-weighted ink area in each MRU (pixel count). |
 | `Fifths` | Measure-weighted absolute key-signature accidental load. |
 | `Bits per MRU` | Weighted information indicator. |
 | `Free Energy` | Tempo/tactus-dependent information indicator. |
-| `PCA ranking` | **Corpus-relative ordering**; rank 1 is the highest oriented PC1 score. |
-| `Zscore` | **Currently stores the PC1 projection**, not a separately standardized statistical z-score. The column name is retained from the implementation and should be interpreted cautiously. |
-| `difficulty levels` | Mapped corpus-relative levels with user-defined maximum (default 3); do not equate this column with an independent human difficulty assessment. |
-
-
-Optional regression-tree diagnostics are separate from the fixed ten-column results table. Rendering parameters are not additional CSV metadata fields. Record them separately for reproducibility.
-
-**Important:** PCA is fitted **separately to the input corpus**. Therefore, the ranking, component loadings, explained variance, and PC1 coordinates can change if you add or remove scores.
+| `PCA ranking` | **Corpus-relative ordering**; rank 1 is the less complex score, and therefore, the most readable one. |
+| `Zscore` | **The PC1 projection**. The standardized combination of the five indicators, operationalized by PCA. |
+| `difficulty levels` | Mapped corpus-relative levels with user-defined maximum (default 3). |
 
 <a id="en-pca-operationalization"></a>
 #### PCA operationalization
@@ -333,19 +378,14 @@ For every successfully processed score, the five indicators are assembled into a
 1. Uses `RobustScaler` to scale the five variables (median / interquartile-range based).
 2. Fits `PCA(n_components=1)` to the scaled matrix.
 3. Orients the sign of PC1 so that the **sum of its loadings is non-negative**.
-4. Constructs a corpus-relative ranking from the oriented PC1 coordinate. For the v0.09 CSV, the agreed **display order** is ascending PC1 (`reverse=False`); display order does not redefine the meaning of the ranking column.
-5. Reports PC1 loadings and the percentage of variance explained.
+4. Constructs a corpus-relative ranking from the oriented PC1 coordinate. For the v0.09 CSV, the agreed **display order** is ascending PC1 (`reverse=False`).
 
-The PCA component is a **data-derived composite**, not a fixed-weight readability formula. A loading may be negative even after the global sign has been oriented. Inspect the loadings before assuming that the first component measures every dimension in the same direction.
+The PCA component is a **data-derived composite**. A loading may be negative even after the global sign has been oriented.
 
 <a id="en-optional-regression-tree-and-maximum-difficulty-levels"></a>
 #### Optional regression tree and maximum difficulty levels
 
-The v0.09 GUI introduces **Maximum Difficulty Levels**, with a default of **3**, instead of a fixed five-level setting. The intended regression-tree design uses that mapped corpus-relative difficulty level as its target, with the five RIM indicators as predictors. Predictions may remain continuous; rounding them to integers inside the learning pipeline would discard information.
-
-The development snapshots are **not all mutually consistent**: one reviewed regression-tree implementation builds its own ordinal grouping, while a reviewed main script invokes the tree before appending the user-defined difficulty level. Therefore, a complete v0.09 regression-target change must be confirmed in the **exact code staged for the commit** before describing the tree as trained on the new mapping. The validation setup in an inspected tree implementation uses LOOCV below 20 scores and repeated shuffled 80/20 splits from 20 scores onward, but the released implementation and produced diagnostics should be checked rather than inferred.
-
-> **Interpretation warning:** A model fitted to labels derived from the same corpus-relative RIM/PCA computation measures agreement with that **internal** target, not independent confirmation of pedagogical or performance difficulty. External validity requires independent human or educational reference data.
+The v0.09 GUI introduces **Maximum Difficulty Levels**, with a default of **3**. The intended regression-tree design uses that mapped corpus-relative difficulty level as its target, with the five RIM indicators as predictors. The validation setup in an inspected tree implementation uses LOOCV below 20 scores and repeated shuffled 80/20 splits from 20 scores onward, but the released implementation and produced diagnostics should be checked rather than inferred.
 
 <a id="en-method-and-processing-pipeline"></a>
 ### Method and processing pipeline
@@ -357,38 +397,38 @@ Select folder / instrument / tactus / default BPM
 Discover .xml / .musicxml / .mxl files recursively
                   │
                   ▼
-Parse MusicXML and select the musical part (gatherElts)
+Parse MusicXML and select the musical part
                   │
                   ▼
-Extract notation classes and event distributions (organize)
+Extract notation classes and event distributions
                   │
                   ▼
-Construct each music reading unit (mru)
+Construct each music reading unit
                   │
-                  ├──► Key-signature indicator (histoFifths)
+                  ├──► Key-signature indicator
                   │
-                  ├──► Information indicators (his_to_prob, entropies_normalized)
+                  ├──► Information indicators
                   │
-                  └──► Engrave and rasterize (Verovio → resvg_py → weighted physical ink area)
+                  └──► Engrave and rasterize (Verovio → resvg_py)
                   │
                   ▼
 Calculate the five indicators for each score
                   │
                   ▼
-Robust scaling + PC1 ranking (build_complexity_index)
+Robust scaling + PC1 ranking
                   │
-                  ├──► Optional regression tree (build_regression_tree)
+                  ├──► Optional regression tree
                   │
                   ▼
-Map/record corpus-relative levels; save metadata/results (save_results_to_csv)
+Map/record corpus-relative levels; save metadata/results
 ```
 
-In the underlying event representation, a notation-class observation is associated with an event identifier, value, measure index, and MRU position. The parser preserves MusicXML event order rather than passing the document through a JSON conversion that might rearrange its sequence.
+`pyproject.toml` declares seven direct dependencies: NumPy, pandas, Matplotlib, scikit-learn, Pillow, Verovio and resvg_py. `requirements.txt` pins 19 runtime and transitive dependencies for the validated reference environment.
 
 <a id="en-notation-classes"></a>
 ### Notation classes
 
-The **19 classes** extracted by the current implementation are distinct from the **five final RIM indicators**. These class-level data support the construction of the information indicator:
+The **19 classes** extracted by the current implementation are distinct from the **five final RIM indicators**. These class-level data support the construction of the information indicator: [*Un indicador para evaluar la Complejidad Intrínseca en notación musical de la Práctica Común* — Epistemus (Spanish)](https://doi.org/10.24215/18530494e081)
 
 | Class | Operational description |
 | --- | --- |
@@ -414,8 +454,6 @@ The **19 classes** extracted by the current implementation are distinct from the
 
 **Header-like information**—especially **time signature**, **key signature**, and **tempo/character**—requires special treatment. It conditions subsequent events or the construction of MRUs instead of simply appearing as another independent event class. Key signatures supply `Fifths`; tempo and character information influence temporal indicators.
 
-The parser's rhythm and pitch intervals follow the order of events in the MusicXML representation. They do not claim to reconstruct every possible simultaneity or perceptual voice-leading relationship in polyphonic scores.
-
 <a id="en-preparing-a-reliable-corpus"></a>
 ### Preparing a reliable corpus
 
@@ -424,8 +462,8 @@ Results depend on the quality of the encoded musical source. Before a comparativ
 1. **Choose comparable material.** Document repertoire, edition/export software, scoring, instrument, and inclusion rules.
 2. **Verify notation completeness.** Avoid deleting rests merely for appearance; preserve meter, meaningful tempo changes, ties, and direction elements.
 3. **Check hidden objects.** Some notation applications omit, relocate, or encode hidden elements differently in MusicXML.
-4. **Check part names and voices.** In multi-part material, ensure that the intended instrument is selected consistently. PyRIM uses four internal voice slots per staff (1–4, 5–8, 9–12, etc.); this is a project convention, not a requirement of [MusicXML `<voice>`](https://www.w3.org/2021/06/musicxml40/musicxml-reference/elements/voice/).
-5. **Review textual instructions.** The program uses editable vocabularies in `src/pyrim/resources/thesauri/` to recognize several categories of textual notation.
+4. **Check part names and voices.** In multi-part material, ensure that the intended instrument is selected consistently. PyRIM uses four internal voice slots per staff (1–4, 5–8, 9–12, etc.).
+5. **Review textual indications.** The program uses editable vocabularies in `src/pyrim/resources/thesauri/` to recognize several categories of textual notation.
 6. **Inspect a small pilot corpus** before processing the complete collection, especially after changing notation software or export settings.
 7. **Keep settings constant** for a reported comparison and retain the source MusicXML plus generated CSV.
 
@@ -451,13 +489,13 @@ For the text thesauri, abbreviations are normalized in parts of the parsing work
 <a id="en-accent-grouping-in-irregular-meters"></a>
 #### Accent grouping in irregular meters
 
-The historical implementation supports a hidden text override for accent groupings. A text item attached to the first note of the relevant measure can begin with `a` followed by rhythmic values, for example:
+The historical implementation supports a hidden text override for accent groupings. A text item (expression or technique) attached to the first note of the relevant measure can begin with `a` followed by rhythmic values, for example:
 
 ```text
 a 4 4. 4
 ```
 
-This encodes an accent grouping of quarter + dotted quarter + quarter for a 7/8 measure. The precise handling of accent patterns should be verified against the current `mru.py` for research-critical use; the default grouping may differ from the editor's beaming.
+This encodes an accent grouping of quarter + dotted quarter + quarter, giving an accent structure for a 7/8 measure. The default grouping may differ from the editor's beaming.
 
 <a id="en-known-limitations-and-troubleshooting"></a>
 ### Known limitations and troubleshooting
@@ -502,7 +540,7 @@ These cases are **known verification priorities**, not a claim that every issue 
 
 ```text
 pyrim/
-├── run_pyrim.py               # Entry point
+├── pyrim.py               # Entry point
 ├── pyproject.toml             # Package configuration
 ├── requirements.txt           # Pinned reference environment
 ├── installer.py               # PyInstaller build helper
@@ -550,6 +588,13 @@ python -m pip wheel . --no-deps --wheel-dir dist/
 ```
 
 The current `py3-none-any` wheel contains 21 Python modules and nine resources, with no external executables. Native dependencies are installed separately for the target platform. A temporary non-editable installation passed imports and resource checks; full-corpus execution from that installation remains unverified. Before rebuilding, remove stale setuptools `build/lib/` artifacts if present, to avoid packaging obsolete files.
+
+**Current repository commands (macOS/Linux):** with the virtual environment active, build the desktop application and execute the complete test suite using:
+
+```bash
+python -P installer.py
+PYTHONPATH="$PWD/src" python -P -m unittest discover -s tests -v
+```
 
 <a id="en-development-roadmap"></a>
 ### Development roadmap
@@ -617,6 +662,8 @@ Issues, reproducible MusicXML examples, documentation corrections, and pull requ
 This software is distributed under the **MIT License**. See [`LICENCE_MIT`](LICENCE_MIT) for the legally operative terms. The scientific articles and dissertation linked above have their **own publication and reuse terms**, separate from the software license.
 
 
+You can contribute to PyRIM by joining the software development effort or by making a donation through [Buy Me a Coffee](https://buymeacoffee.com/patricioz).
+
 ---
 
 **Select language / Selecciona el idioma:** [🇺🇸 English](#english) · [🇪🇸 Español](#espanol) · [↑ Top / Inicio](#top)
@@ -627,11 +674,38 @@ This software is distributed under the **MIT License**. See [`LICENCE_MIT`](LICE
 
 ## 🇪🇸 Español
 
+### Clonar el repositorio y generar el instalador
+
+**macOS / Linux**
+
+```bash
+git clone https://github.com/patricio1979/pyrim.git
+cd pyrim
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -e ".[distribution]"
+python installer.py
+```
+
+**Windows (PowerShell)**
+
+```powershell
+git clone https://github.com/patricio1979/pyrim.git
+cd pyrim
+py -m venv .venv
+.venv\Scripts\Activate.ps1
+python -m pip install -e ".[distribution]"
+python installer.py
+```
+
+Utiliza Python 3.12 o superior. La distribución se genera en `dist/`. Consulta [Requisitos e instalación](#es-requisitos-e-instalación) para más detalles.
+
+Se prevén distribuciones precompiladas para macOS (32 y 64 bits) y Windows (64 bits).
+
 **pyRIM** es una implementación de código abierto en Python del **Readability Index for Music (RIM)**, o *Índice de Legibilidad Musical (ÍLeMus)*: un enfoque cognitivo y matemático para estimar la complejidad de la **música escrita en notación musical occidental de práctica común** (*Common Western Music Notation*, CWMN).
 
 Analiza partituras codificadas digitalmente, calcula cinco indicadores y produce **ordenamientos de complejidad relativos al corpus** mediante análisis de componentes principales (PCA). Un análisis opcional con árbol de regresión examina agrupaciones de dificultad relativas al corpus. El número máximo previsto de niveles de dificultad es configurable (tres por defecto).
 
-> **Alcance:** RIM estima propiedades de la *notación musical*, integrando la dificultad y complejidad global de un fragmento de música escrita. Los resultados se interpretan en función del corpus, el instrumento, el nivel de lectura y la calidad de la codificación.
 
 **Repositorio:** <https://github.com/patricio1979/pyrim><br>
 **Versión documentada:** **v0.09 Open Beta** (`pyRIM v0.09 beta_open`; versión del paquete Python `0.9.0b0`).<br>
@@ -639,18 +713,17 @@ Analiza partituras codificadas digitalmente, calcula cinco indicadores y produce
 
 **Publicaciones fundamentales:** [*Towards a Readability Index for Music* — Journal of Music, Technology & Education (inglés)](https://doi.org/10.1386/jmte_00066_1) · [*El ÍleMus (Índice de Legibilidad Musical)* — tesis doctoral, UNAM (español)](https://repositorio.unam.mx/contenidos/3712922).
 
-**Nota editorial:** Las secciones **GUI** y **Reports** se mantienen en inglés, al igual que los nombres literales de los controles y los campos de salida, conforme a la documentación principal.
 
 <a id="es-contenido"></a>
 ### Contenido
 
+- [Requisitos e instalación](#es-requisitos-e-instalación)
 - [Novedades: v0.09 Open Beta](#es-novedades-v009-open-beta)
 - [Descripción general](#es-descripción-general)
 - [Los cinco indicadores de RIM](#es-los-cinco-indicadores-de-rim)
 - [Funciones y formatos de entrada](#es-funciones-y-formatos-de-entrada)
-- [Requisitos e instalación](#es-requisitos-e-instalación)
 - [Guía de inicio](#es-guía-de-inicio)
-- [Understanding the results](#es-understanding-the-results)
+- [Interpretación de los resultados](#es-understanding-the-results)
 - [Método y flujo de procesamiento](#es-método-y-flujo-de-procesamiento)
 - [Clases de notación](#es-clases-de-notación)
 - [Preparación de un corpus fiable](#es-preparación-de-un-corpus-fiable)
@@ -665,10 +738,20 @@ Analiza partituras codificadas digitalmente, calcula cinco indicadores y produce
 
 **Diciembre de 2026.** Esta versión consolida el cálculo científico, el procesamiento MusicXML, el análisis de corpus, la interfaz gráfica, el grabado físico y la distribución del software. Estas notas distinguen el comportamiento validado de la verificación pendiente; no sustituyen el historial de commits.
 
+#### Última actualización integrada — 3 de diciembre de 2026
+
+- **Cancelación cooperativa:** la ventana de progreso incluye el botón **Cancelar**. Tras pulsarlo, se desactiva y muestra el mensaje de cancelación mientras la operación en curso alcanza un punto de comprobación. PyRIM regresa entonces a la ventana principal, recupera la configuración de análisis y grabado anterior y permite iniciar otro análisis.
+- **Controles gráficos:** refinamiento de la apariencia de los cuadros combinados y del comportamiento del desplazamiento; la interfaz en español incluye las etiquetas **Parámetros de estilo** y **Resolución (DPI)**.
+- **Exportación CSV:** el reporte actual contiene nueve columnas y presenta las partituras en orden ascendente de PC1. Las dos últimas columnas corresponden a los niveles de dificultad y `Z-Score`. Los cinco indicadores y Z-Score se redondean a tres decimales. Los niveles de dificultad son enteros. El campo `Archivos procesados` de los metadatos indica la cantidad de partituras procesadas correctamente respecto del total localizado.
+- **Árbol de regresión:** el número máximo de niveles de dificultad elegido por el usuario también determina el número mínimo de hojas terminales que se busca conservar mediante la poda, dentro de la capacidad del árbol ajustado. Los nodos terminales muestran la predicción continua de dificultad en negritas y el número de muestras encima, en cursivas.
+- **Rendimiento de rasterización:** se desactiva la pausa artificial por página mediante `PAGE_PROCESSING_DELAY = 0.0`. En la ejecución de perfilado de referencia con 19 partituras, el tiempo de procesamiento del corpus disminuyó de 4.593 a 4.291 segundos (aproximadamente 6.6 %).
+- **Pruebas automatizadas:** 243 pruebas confirmadas en el entorno de referencia, incluidas 82 del controlador de progreso. Las pruebas añadidas abarcan la restricción de hojas del árbol de regresión y la cancelación cooperativa.
+- **Lanzador y distribución:** `python pyrim.py` inicia la aplicación desde la raíz del repositorio. El script de construcción con PyInstaller utiliza `src/pyrim/app.py` como punto de entrada e incluye la ruta del código fuente del paquete.
+
 <a id="es-1-cálculo-científico-y-decisiones-metodológicas"></a>
 #### 1. Cálculo científico y decisiones metodológicas
 
-- **Modelo de cinco indicadores:** MRU, Ink Amount, Fifths, Bits per MRU y Free Energy constituyen las cinco variables del análisis relativo al corpus. Las 19 clases de notación son diferentes de estos indicadores.
+- **Se conserva el modelo de cinco indicadores:** MRU, Ink Amount, Fifths, Bits per MRU y Free Energy siguen siendo las cinco variables utilizadas para el análisis relativo al corpus. Las 19 clases de notación subyacentes siguen siendo conceptualmente distintas de estos indicadores.
 - **Normalización de información progresiva (1/N):** para cada clase de notación, `entropies_normalized()` divide la suma del contenido de información progresivo y la entropía acumulada entre **N**, el número de MRU. Por tanto, **1/N es el factor de normalización**, no la fórmula completa de Bits per MRU, que combina las cantidades normalizadas mediante ponderaciones de las clases de notación. La contribución Jensen–Shannon está desactivada en la implementación examinada.
 - **Revisión de Free Energy:** con carga informativa y tactus constantes, **un tempo más rápido aumenta Free Energy**. El cálculo utiliza la duración de referencia de la MRU a negra = 60 BPM, un tiempo de lectura de referencia dependiente del tactus y la razón entre la duración de referencia y la duración real de la MRU. La fórmula aparece en [Los cinco indicadores de RIM](#es-los-cinco-indicadores-de-rim).
 - **Ink Amount:** Verovio graba la partitura y `resvg_py` rasteriza las páginas SVG en memoria sobre fondo blanco. La cobertura ponderada por escala de grises se convierte en milímetros cuadrados por ULM (mm²/ULM). Sustituye el conteo binario de píxeles y los ejecutables externos. Los valores históricos y los análisis derivados del renderizador anterior no son directamente comparables.
@@ -681,14 +764,14 @@ Analiza partituras codificadas digitalmente, calcula cinco indicadores y produce
 - **Formatos MusicXML:** se localizan recursivamente archivos `.xml`, `.musicxml` y `.mxl`. El lector MXL actualizado consulta `META-INF/container.xml` y el atributo `full-path` del `rootfile`, sin presuponer un nombre fijo para el XML interior. El módulo de renderizado de píxeles también cuenta con una ruta de lectura de archivos comprimidos; falta validar todos los casos de principio a fin y en distintos sistemas.
 - **Duraciones de notas y silencios:** se revisó el tratamiento de `<duration>`, `<type>`, puntillos y grupos irregulares para evitar aplicar dos veces los factores temporales. Las pruebas sintéticas incluyeron de cero a tres puntillos. Quedan pruebas específicas para silencios de compás completo en métricas irregulares y cambios de `<divisions>`.
 - **Reutilización de vocabularios textuales:** antes de analizar otra partitura se restablece la posición de lectura de los archivos de vocabulario abiertos, evitando lecturas vacías en archivos posteriores del corpus.
-- **Eventos `<forward>` y barras de compás:** `<forward>` desplaza la posición temporal y **no es, por sí solo, un signo de repetición**. Las barras de compás son límites estructurales compartidos por los pentagramas. Se retiraron propuestas de rediseño no justificadas; continúa en revisión una corrección localizada para asociar las barras con su compás real cuando una voz omite compases.
+- **Eventos `<forward>` y barras de compás:** un `<forward>` es un desplazamiento temporal, **no automáticamente un signo de repetición**. Las barras de compás son límites estructurales compartidos por los pentagramas; las propuestas de reescritura que las trataban como independientes por voz o nota **se retiraron**. Sigue en revisión una corrección más localizada para asociar las barras con el compás real, especialmente cuando una voz omite un compás.
 - **Validación según MusicXML:** las correcciones de interpretación deben sustentarse en una definición explícita de [MusicXML 4.0](https://www.w3.org/2021/06/musicxml40/musicxml-reference/), un caso de entrada que reproduzca el error y una prueba de regresión. Los casos aún no resueltos no se presentan como correcciones terminadas.
 
 <a id="es-3-procesamiento-del-corpus-análisis-estadístico-y-csv"></a>
 #### 3. Procesamiento del corpus, análisis estadístico y CSV
 
 - **Selección de archivos y reporte de errores:** la búsqueda recursiva incluye las tres extensiones MusicXML. Una partitura que no pueda analizarse se excluye de los resultados y se contabiliza como **no procesada** sin detener el lote. El CSV registra los archivos procesados y no procesados. El análisis se ejecuta en un hilo de trabajo; un corpus vacío o sin resultados válidos genera una notificación específica sin PCA ni exportación CSV.
-- **Orden de presentación de PCA:** la decisión para el CSV es ordenar por PC1 **ascendente** (`reverse=False`). Se trata de una decisión de presentación independiente del significado de la columna `PCA ranking`; no debe invertirse durante una limpieza de código.
+- **Orden de presentación de PCA:** el orden acordado para el CSV es **PC1 ascendente** (`reverse=False`). Es una decisión deliberada de presentación, **independiente del significado de la columna `PCA ranking`**. No debe invertirse sin indicarlo durante una limpieza de código.
 - **Niveles de dificultad configurables:** el control **Maximum Difficulty Levels** tiene valor predeterminado **3**, en lugar de asumir cinco niveles fijos.
 - **Objetivo del árbol de regresión:** el flujo previsto utiliza el mapeo de dificultad definido por el usuario, no el PC1 continuo como objetivo. Las predicciones del árbol pueden ser continuas y no deben convertirse silenciosamente a enteros. **Es necesario comprobar el objetivo, el orden del mapeo/entrenamiento y las salidas CSV/gráficas en los módulos efectivamente integrados**.
 - **Metadatos CSV:** se conservan la ruta del corpus, el instrumento, el tactus, la versión y la fecha, además de las cargas y la varianza explicada del PCA. Se incluyen los recuentos de archivos procesados y no procesados. Los diagnósticos opcionales del árbol se interpretan a partir de las salidas generadas.
@@ -743,11 +826,11 @@ El modelo de investigación y su validación científica son distintos de las ru
 
 | Indicador | Qué representa | Aspectos de implementación |
 | --- | --- | --- |
-| **MRU — Metric Reading Unit** (*ULM — Unidad de Lectura Musical*) | Número de unidades métricas en que se divide la partitura según el nivel de lectura/tactus. | Se deriva de la métrica, la duración y el nivel de tactus seleccionado. |
-| **Ink Amount** | Densidad visual de la notación grabada. | Se rasteriza la partitura y se expresa el área de tinta ponderada en mm² por ULM. |
-| **Fifths** | Carga de alteraciones de la armadura. | Promedio del **valor absoluto** de sostenidos/bemoles de las armaduras vigentes, ponderado por compases; no equivale al número de alteraciones cromáticas locales. |
-| **Bits per MRU** | Carga de información ponderada de las clases notacionales codificadas. | Integra distribuciones progresivas, contenido de información, entropía y pesos de clases notacionales; emplea normalización 1/N. |
-| **Free Energy** | Carga informativa bajo condiciones temporales de lectura. | Usa las duraciones de referencia y real de MRU y un parámetro temporal dependiente del tactus; con carga fija, un tempo más rápido aumenta Free Energy. |
+| **MRU — Metric Reading Unit** (*ULM — Unidad de Lectura Musical*) | Número de unidades métricas en las que se divide la partitura para el nivel de lectura/tactus elegido. | Se deriva de la métrica, la duración y el nivel de tactus seleccionado. |
+| **Ink Amount** (*Cantidad de Tinta*) | Densidad visual de la notación grabada. | La música grabada se rasteriza y el área de tinta ponderada por escala de grises se expresa en mm² por ULM. |
+| **Fifths** (*Quintas*) | Carga de alteraciones de la armadura. | Promedio del número **absoluto** de sostenidos/bemoles de la armadura vigente, ponderado por compases; no es un recuento de alteraciones cromáticas locales. |
+| **Bits per MRU** (*Bits por ULM*) | Carga informativa ponderada de las clases de notación codificadas. | Utiliza distribuciones progresivas, contenido de información, entropía y ponderaciones de las clases de notación; las ponderaciones están asociadas con la investigación sobre complejidad intrínseca. |
+| **Free Energy** (*Energía Libre*) | Carga informativa bajo las condiciones temporales de lectura. | Utiliza las duraciones de referencia y real de la ULM y un parámetro de tiempo de lectura específico del tactus; con carga informativa y tactus constantes, un tempo más rápido aumenta Free Energy. |
 
 **Operacionalización de Ink Amount.** Para una partitura con $N_{\mathrm{MRU}}$ unidades de lectura, $P$ páginas y $n_p$ píxeles en la página $p$:
 
@@ -756,6 +839,26 @@ IA=\frac{1}{N_{\mathrm{MRU}}}\left(\frac{25.4}{DPI}\right)^2\sum_{p=1}^{P}\sum_{
 $$
 
 $G_{p,i}=0.299R+0.587G+0.114B$ es la intensidad ponderada en escala de grises sobre fondo blanco. El resultado se expresa en mm²/ULM. La conversión a superficie física reduce la dependencia de la resolución, pero no elimina la dependencia de la configuración del grabado. Documenta el diseño y dimensiones de página, la altura del pentagrama y DPI por separado; la estructura del CSV no cambia.
+
+**Conversión a escala de grises y cobertura equivalente de tinta.** Sobre un fondo blanco opaco, la intensidad en escala de grises del píxel $i$ de la página $p$ se calcula a partir de los canales rojo, verde y azul:
+
+$$
+G_{p,i}=0.299R_{p,i}+0.587G^{\mathrm{green}}_{p,i}+0.114B_{p,i}
+$$
+
+Los canales toman valores entre 0 y 255. La cobertura equivalente de tinta de cada píxel es:
+
+$$
+C_{p,i}=1-\frac{G_{p,i}}{255}
+$$
+
+Un píxel negro aporta 1, uno blanco aporta 0 y los valores intermedios de gris contribuyen proporcionalmente a su oscuridad. La cobertura ponderada incorpora las contribuciones parciales de los píxeles derivadas del antialiasing. El área física que representa un píxel es $(25.4/DPI)^2$ milímetros cuadrados, por lo que:
+
+$$
+IA=\frac{1}{N_{\mathrm{MRU}}}\left(\frac{25.4}{DPI}\right)^2\sum_{p=1}^{P}\sum_{i=1}^{n_p}\left(1-\frac{G_{p,i}}{255}\right)
+$$
+
+Aquí $N_{\mathrm{MRU}}$ es el número de unidades de lectura musical, $P$ el número de páginas rasterizadas y $n_p$ el número de píxeles de la página $p$. Ink Amount se expresa en milímetros cuadrados equivalentes de tinta por ULM (mm²/ULM).
 
 <a id="es-niveles-de-tactus"></a>
 #### Niveles de tactus
@@ -790,12 +893,12 @@ Los niveles segundo y tercero pueden generar particiones muy diferentes de una m
 - Grabado mediante **Verovio** y rasterización mediante la biblioteca **resvg_py** para estimar Ink Amount.
 - **Escalamiento robusto y PCA de un componente** para ordenar las partituras de manera relativa.
 - Árbol de regresión opcional y un número máximo de niveles de dificultad configurable como objetivo previsto; la integración del objetivo debe confirmarse en el código publicado.
-- Reports CSV con encabezados en inglés o español, metadatos del corpus, cargas del PCA y varianza explicada.
+- Reportes CSV con encabezados **en inglés o español**, metadatos del corpus, cargas del PCA y varianza explicada.
 - **GUI de escritorio con Tkinter**; actualmente no existe interfaz de argumentos por línea de comandos.
 
 **Compatibilidad:** `.xml` y `.musicxml` sin compresión son las entradas más directas. El flujo `.mxl` revisado consulta `META-INF/container.xml`, obtiene la partitura mediante `rootfile` y su `full-path`, e incluye una ruta de lectura de archivos comprimidos en el módulo de píxeles. Continúa pendiente validar su funcionamiento completo con distintos exportadores y sistemas operativos. Ante un fallo MXL, exportar MusicXML sin comprimir es una alternativa diagnóstica razonable.
 
-MusicXML exportado por **MuseScore** es la referencia principal de desarrollo. Las partituras procedentes de otros programas de notación pueden requerir comprobaciones de disposición, elementos ocultos, nombres de instrumento y elementos de dirección.
+MusicXML es la referencia principal de desarrollo. Los archivos generados por aplicaciones de notación pueden requerir una revisión cuidadosa (por ejemplo, diseño de página, nombres de instrumentos, indicaciones metronómicas, distribución de voces, etc.).
 
 <a id="es-requisitos-e-instalación"></a>
 ### Requisitos e instalación
@@ -803,11 +906,10 @@ MusicXML exportado por **MuseScore** es la referencia principal de desarrollo. L
 <a id="es-1-requisitos-previos"></a>
 #### 1. Requisitos previos
 
-- **Python 3.12 o superior**. El entorno de referencia utiliza Python 3.14.6, macOS 14.5 y Apple Silicon (ARM64). Los metadatos de las dependencias admiten Python 3.12 y 3.13; quedan pendientes las pruebas funcionales con estas versiones.
+- **Python 3.12 o superior**.
 - **Tkinter / Tcl/Tk**, disponible mediante la distribución de Python o el sistema operativo, y un entorno gráfico de escritorio funcional.
-- **resvg_py**, dependencia Python con extensión nativa de rasterización; no requiere un ejecutable resvg independiente.
+- **resvg_py**, dependencia de Python con una extensión nativa de rasterización.
 
-`pyproject.toml` declara siete dependencias directas: NumPy, pandas, Matplotlib, scikit-learn, Pillow, Verovio y resvg_py. `requirements.txt` fija 19 dependencias de ejecución y transitivas del entorno de referencia validado; no constituye un archivo de bloqueo universal multiplataforma.
 
 <a id="es-2-clonar-el-repositorio-y-crear-un-entorno-virtual"></a>
 #### 2. Clonar el repositorio y crear un entorno virtual
@@ -877,26 +979,28 @@ Las subcarpetas se examinan recursivamente. Comprueba que la información de ins
 Desde el repositorio clonado, con el entorno virtual activado:
 
 ```bash
-python run_pyrim.py
+python pyrim.py
 ```
 
 <a id="es-3-configure-the-gui"></a>
 #### 3. Configurar la GUI
 
-Los nombres de los controles se indican en inglés como referencia; la interfaz dispone de español e inglés.
+Los nombres de los controles de la GUI se muestran aquí en inglés. Esta documentación no traduce los nombres de los controles de la GUI.
 
 1. Selecciona el idioma mediante las banderas.
-2. Pulsa **Load** y selecciona la carpeta del corpus.
+2. Pulsa **Load** y selecciona la carpeta del corpus. El botón de generación permanece desactivado hasta que se carga una carpeta.
 3. Introduce **Instrument / MusicXML part** (predeterminado `piano`).
-4. Define **Default Tempo (1/4, BPM)** (predeterminado 60 BPM).
-5. Selecciona el tactus 1, 2 o 3.
-6. Define **Maximum Difficulty Levels** (predeterminado 3, intervalo 1–999).
-7. Opcionalmente activa **Only evaluate Rhythm and Pitch classes**. Limita las clases de información, no desactiva los demás indicadores.
-8. Opcionalmente activa **Generate Regression Tree**.
-9. Configura el diseño de página (estandarizado u original), formato, altura de pentagrama y DPI. Los valores de referencia son Carta estadounidense estandarizada (215.9 × 279.4 mm), 7 mm y 150 DPI.
-10. Pulsa **Process**. La ventana de progreso muestra tiempo transcurrido, etapa y recuentos. Selecciona el destino del CSV cuando se solicite; el aviso de éxito muestra su ubicación.
+4. Si la partitura no contiene indicaciones de tempo, introduce **Default Tempo (1/4, BPM)** (predeterminado `60`); debe ser un entero positivo.
+5. Selecciona **Tactus Level** 1, 2 o 3.
+6. Establece **Maximum Difficulty Levels** (predeterminado `3`, intervalo válido `1–999`).
+7. Opcionalmente activa **Only evaluate Rhythm and Pitch classes**. Esto limita las clases que contribuyen al cálculo de información; **no** desactiva MRU, Ink Amount, Fifths ni Free Energy.
+8. Opcionalmente activa **Generate Regression Tree**. Esta representación permite observar cuál es el indicador más importante para este corpus y cuáles son los más destacados, es decir, los más utilizados para organizar los fragmentos. El árbol termina con el nivel de dificultad más aproximado de acuerdo con lo establecido por el usuario (tres por defecto).
+9. Configura el diseño de página (tamaño estandarizado para todas las partituras o tamaño original cuando esté disponible), formato de página, altura del pentagrama y DPI de rasterización. Los valores de referencia predeterminados son Carta estadounidense estandarizada (215.9 × 279.4 mm), 7 mm y 150 DPI.
+10. Pulsa **Process**. La ventana de progreso muestra el tiempo transcurrido, la etapa de procesamiento y los recuentos. Selecciona el destino del CSV cuando se solicite; el aviso de éxito muestra la ubicación de los resultados guardados.
 
-El formulario permite desplazarse por los parámetros. Cerrar el formulario antes de procesar cancela la operación. Un corpus vacío o sin partituras válidas genera un aviso sin exportar CSV. La duración depende del tamaño y complejidad del corpus y de la rasterización. Se requiere un entorno gráfico de escritorio.
+**Exit** o cerrar la ventana cancela el formulario sin iniciar el procesamiento.
+
+El tiempo de procesamiento depende del tamaño del corpus, la extensión de las partituras, la complejidad de la notación y la velocidad de rasterización. La GUI requiere un entorno de escritorio; no está diseñada para un servidor sin interfaz gráfica.
 
 <a id="es-4-revisar-los-resultados"></a>
 #### 4. Revisar los resultados
@@ -909,29 +1013,26 @@ Abre el CSV en una hoja de cálculo o impórtalo en Python/R teniendo en cuenta 
 <a id="es-csv-report-structure"></a>
 #### Estructura del reporte CSV
 
-El archivo contiene secciones de metadatos antes de la tabla principal:
+La aplicación puede localizar los encabezados de sus propios CSV según el idioma seleccionado. La salida contiene secciones identificadas en lugar de una única tabla con encabezado y datos:
 
-1. **RIM Metadata:** carpeta del corpus, instrumento, tactus, versión, fecha y recuentos de archivos procesados y no procesados.
-2. **PCA Metadata:** cargas de PC1 (MRU, Ink Amount, Fifths, Bits per MRU, Free Energy) y varianza explicada.
-3. **Tabla principal:** una fila por partitura procesada correctamente.
+1. **RIM Metadata:** carpeta del corpus, instrumento, nivel de tactus, versión de la aplicación, fecha de generación y recuentos de archivos procesados y no procesados.
+2. **PCA Metadata:** cargas de PC1 (en el orden MRU, Ink Amount, Fifths, Bits per MRU, Free Energy) y varianza explicada.
+3. **Tabla de resultados:** un registro por cada partitura procesada correctamente.
 
-Columnas del reporte (se indican los nombres ingleses como referencia):
+Columnas principales del reporte en inglés:
 
 | Columna | Interpretación |
 | --- | --- |
-| `File name` / `Title` | Identificador de archivo y título de la partitura. |
+| `File name` / `Title` | Identificador del archivo y título de la partitura, cuando MusicXML lo proporciona. |
 | `MRU` | Número de unidades de lectura musical. |
-| `Ink Amount` | Área de tinta ponderada en mm²/ULM. |
+| `Ink Amount` | Área de tinta ponderada por escala de grises en cada ULM (recuento de píxeles). |
 | `Fifths` | Carga absoluta de alteraciones de armadura, ponderada por compás. |
 | `Bits per MRU` | Indicador ponderado de información. |
 | `Free Energy` | Indicador de información dependiente del tempo y tactus. |
-| `PCA ranking` | Orden relativo al corpus; rango 1 corresponde al PC1 orientado más alto. |
-| `Zscore` | Proyección PC1, no puntuación z estandarizada de manera independiente. |
-| `difficulty levels` | Nivel relativo al corpus con máximo definido por el usuario. |
+| `PCA ranking` | **Orden relativo al corpus**; el rango 1 corresponde a la partitura menos compleja y, por tanto, a la más legible. |
+| `Zscore` | **La proyección de PC1**. La combinación estandarizada de los cinco indicadores, operacionalizada mediante PCA. |
+| `difficulty levels` | Niveles relativos al corpus asignados con un máximo definido por el usuario (3 por defecto). |
 
-Los diagnósticos opcionales del árbol se mantienen separados de la tabla fija de diez columnas. Los parámetros de renderizado no se agregan a los metadatos CSV: documéntalos por separado.
-
-**Importante:** el PCA se ajusta por separado a cada corpus. Agregar o retirar partituras puede modificar las cargas, la varianza, las coordenadas y el ranking.
 
 <a id="es-pca-operationalization"></a>
 #### Operacionalización del PCA
@@ -942,18 +1043,13 @@ Los cinco indicadores de cada partitura procesada forman una matriz numérica. L
 2. Ajusta `PCA(n_components=1)` a la matriz escalada.
 3. Orienta PC1 para que la suma de las cargas sea no negativa.
 4. Construye el ranking relativo al corpus. El CSV se ordena por PC1 ascendente (`reverse=False`), independientemente del significado del ranking.
-5. Reporta las cargas y el porcentaje de varianza explicada.
 
-El PCA es una combinación derivada de los datos, no una fórmula de pesos fijos. Las cargas individuales pueden ser negativas incluso después de orientar el componente.
+El componente del PCA es una **combinación derivada de los datos**. Una carga puede ser negativa incluso después de orientar el signo global.
 
 <a id="es-optional-regression-tree-and-maximum-difficulty-levels"></a>
 #### Árbol de regresión opcional y nivel máximo de dificultad
 
-El control **Maximum Difficulty Levels** establece el máximo de niveles relativos al corpus (3 por defecto). El diseño del árbol utiliza los cinco indicadores como predictores y contempla los niveles de dificultad derivados del PCA como objetivo. Las predicciones pueden ser continuas; no deben interpretarse automáticamente como categorías enteras.
-
-La correspondencia exacta del objetivo y los diagnósticos del árbol debe verificarse en el módulo integrado antes de afirmar su validación completa. La prueba de equivalencia de la aplicación independiente se realizó con el árbol desactivado.
-
-> **Advertencia:** el ajuste a etiquetas derivadas del propio corpus RIM/PCA no constituye una validación externa de dificultad pedagógica o interpretativa. Se necesitan criterios independientes.
+La GUI de v0.09 introduce **Maximum Difficulty Levels**, con un valor predeterminado de **3**. El diseño previsto del árbol de regresión utiliza como objetivo el nivel de dificultad relativo al corpus asignado, con los cinco indicadores RIM como predictores. La configuración de validación de una implementación del árbol examinada utiliza LOOCV para menos de 20 partituras y particiones aleatorias repetidas 80/20 a partir de 20 partituras; sin embargo, deben comprobarse la implementación publicada y los diagnósticos generados, en lugar de inferirlos.
 
 <a id="es-método-y-flujo-de-procesamiento"></a>
 ### Método y flujo de procesamiento
@@ -965,38 +1061,38 @@ Seleccionar carpeta / instrumento / tactus / BPM predeterminado
 Buscar recursivamente archivos .xml / .musicxml / .mxl
                          │
                          ▼
-Interpretar MusicXML y seleccionar la parte (gatherElts)
+Interpretar MusicXML y seleccionar la parte musical
                          │
                          ▼
-Extraer clases de notación y distribuciones (organize)
+Extraer clases de notación y distribuciones de eventos
                          │
                          ▼
-Construir unidades de lectura musical (mru)
+Construir cada unidad de lectura musical
                          │
-             ├──► Indicador de armadura (histoFifths)
+                         ├──► Indicador de armadura
                          │
-             ├──► Indicadores de información (his_to_prob, entropies_normalized)
+                         ├──► Indicadores de información
                          │
-             └──► Grabar y rasterizar (Verovio → resvg_py → área física de tinta ponderada)
+                         └──► Grabar y rasterizar (Verovio → resvg_py)
                          │
                          ▼
 Calcular los cinco indicadores por partitura
                          │
                          ▼
-Escalamiento robusto + ordenamiento PC1 (build_complexity_index)
+Escalamiento robusto + ordenamiento PC1
                          │
-             ├──► Árbol de regresión opcional (build_regression_tree)
+                         ├──► Árbol de regresión opcional
                          │
                          ▼
-Mapear/registrar niveles relativos y guardar CSV (save_results_to_csv)
+Asignar/registrar niveles relativos al corpus; guardar metadatos/resultados
 ```
 
-En la representación de eventos subyacente, una observación de una clase notacional se asocia con un identificador de evento, valor, índice de compás y posición MRU. El analizador preserva el orden de los eventos MusicXML sin convertir el documento en un JSON que pueda alterar la secuencia.
+`pyproject.toml` declara siete dependencias directas: NumPy, pandas, Matplotlib, scikit-learn, Pillow, Verovio y resvg_py. `requirements.txt` fija 19 dependencias de ejecución y transitivas para el entorno de referencia validado.
 
 <a id="es-clases-de-notación"></a>
 ### Clases de notación
 
-Las **19 clases** extraídas son distintas de los **cinco indicadores RIM**; constituyen los datos de base para el indicador de información.
+Las **19 clases** extraídas por la implementación actual son distintas de los **cinco indicadores finales del RIM**. Estos datos de las clases sustentan la construcción del indicador de información: [*Un indicador para evaluar la Complejidad Intrínseca en notación musical de la Práctica Común* — Epistemus (español)](https://doi.org/10.24215/18530494e081)
 
 | Clase | Descripción operacional |
 | --- | --- |
@@ -1022,7 +1118,6 @@ Las **19 clases** extraídas son distintas de los **cinco indicadores RIM**; con
 
 La información semejante a un encabezado —sobre todo **indicación de compás**, **armadura** y **tempo/carácter**— requiere tratamiento especial: condiciona eventos posteriores o la construcción de MRU, en vez de funcionar como una clase independiente más. La armadura alimenta `Fifths`; las indicaciones de tempo y carácter afectan los indicadores temporales.
 
-Los intervalos rítmicos y de altura siguen el orden de eventos de la representación MusicXML. Esto no supone reconstruir todas las simultaneidades ni todas las relaciones perceptivas entre voces de partituras polifónicas.
 
 <a id="es-preparación-de-un-corpus-fiable"></a>
 ### Preparación de un corpus fiable
@@ -1032,7 +1127,7 @@ Los resultados dependen de la calidad de la codificación de las partituras. Ant
 1. **Seleccionar material comparable.** Registrar repertorio, edición/programa de exportación, instrumentación y criterios de inclusión.
 2. **Comprobar que la notación esté completa.** No eliminar silencios solo por razones visuales; conservar compás, cambios relevantes de tempo, ligaduras y elementos de dirección.
 3. **Revisar objetos ocultos.** Distintos programas pueden omitirlos, desplazarlos o codificarlos de otra forma en MusicXML.
-4. **Comprobar partes y voces.** En material multipartita, verificar que se seleccione el instrumento esperado. PyRIM utiliza cuatro espacios internos de voz por pentagrama (1–4, 5–8, 9–12, etc.): es una convención del proyecto, **no** una obligación de [MusicXML `<voice>`](https://www.w3.org/2021/06/musicxml40/musicxml-reference/elements/voice/).
+4. **Comprobar los nombres de las partes y las voces.** En material con varias partes, verifica que el instrumento previsto se seleccione de manera consistente. PyRIM utiliza cuatro espacios internos de voz por pentagrama (1–4, 5–8, 9–12, etc.).
 5. **Revisar instrucciones textuales.** El programa utiliza vocabularios editables en `src/pyrim/resources/thesauri/` para reconocer clases de indicaciones.
 6. **Analizar primero un corpus piloto pequeño**, especialmente al cambiar de software de notación o configuración de exportación.
 7. **Mantener constantes los parámetros** y conservar los MusicXML de origen junto con el CSV generado.
@@ -1065,7 +1160,7 @@ La implementación histórica admite una indicación textual oculta que redefine
 a 4 4. 4
 ```
 
-Representa negra + negra con puntillo + negra para un compás de 7/8. En análisis de investigación, el tratamiento exacto debe comprobarse en el `mru.py` actual; la agrupación predeterminada puede ser diferente del barrado del editor.
+Esto codifica una agrupación de acentos de negra + negra con puntillo + negra, lo que proporciona una estructura de acentos para un compás de 7/8. La agrupación predeterminada puede diferir del barrado del editor.
 
 <a id="es-limitaciones-conocidas-y-solución-de-problemas"></a>
 ### Limitaciones conocidas y solución de problemas
@@ -1076,11 +1171,11 @@ Representa negra + negra con puntillo + negra para un compás de 7/8. En anális
 | **Fallo de importación del renderizador** | Comprueba `python -m pip check`, las importaciones de `verovio` y `resvg_py` y la compatibilidad nativa con el sistema y CPU. |
 | **No se abre Tkinter** | Comprueba que Python incluya Tk y que exista una sesión de escritorio. Ejecuta `python -m tkinter`. |
 | **No se encuentra la parte o se analiza otro instrumento** | Revisa `<part-list>`, `<part-name>`, `<instrument-name>` e identificadores de parte; comprueba que análisis y renderizado seleccionen la misma parte. |
-| **BPM o compás ausente/incorrecto** | Comprueba las indicaciones metronómicas y métricas exportadas; utiliza un BPM predeterminado documentado. |
+| **BPM o compás ausente/incorrecto** | Comprueba las indicaciones metronómicas y métricas exportadas en MusicXML; elige un BPM predeterminado documentado. Las indicaciones de compás ocultas pueden estar ausentes de las exportaciones. |
 | **No se reconocen textos** | Revisa el vocabulario correspondiente y la categoría en que se codificó la indicación. |
 | **Cambian los resultados al agregar una pieza** | Es esperable porque el PCA se ajusta al corpus. Compara dentro de un corpus común o define una calibración externa. |
 | **El CSV no se abre como tabla única** | Contiene deliberadamente metadatos previos; identifica el encabezado de la tabla principal al importarlo. |
-| **Corpus pequeño u homogéneo** | El PCA puede ser inestable, degenerado o poco informativo; examina cargas y varianza explicada. |
+| **Corpus muy pequeño u homogéneo** | El PCA puede ser estadísticamente inestable, degenerado o poco informativo; utiliza un corpus suficientemente variado y examina la varianza explicada y las cargas. |
 
 **Hallazgos adicionales de la revisión de código v0.09 (no todos corregidos en la versión examinada):**
 
@@ -1103,14 +1198,14 @@ Otras limitaciones históricas que deben comprobarse incluyen:
 - Dependencia de Ink Amount respecto de la configuración del grabado y renderizado.
 - Orden de intervalos entre notas para acordes y texturas polifónicas.
 
-Son **prioridades de verificación** y no afirmaciones de que todos los archivos MuseScore o todos los casos MusicXML presenten los problemas descritos.
+Estos casos son **prioridades de verificación conocidas**, no una afirmación de que cada problema afecte a todas las versiones actuales de MuseScore o a todos los archivos. Asimismo, la compatibilidad con codificaciones adicionales de partituras no implica que se hayan validado sus detalles específicos de renderizado.
 
 <a id="es-estructura-del-proyecto"></a>
 ### Estructura del proyecto
 
 ```text
 pyrim/
-├── run_pyrim.py               # Punto de entrada
+├── pyrim.py               # Punto de entrada
 ├── pyproject.toml             # Configuración del paquete
 ├── requirements.txt           # Entorno de referencia fijado
 ├── installer.py               # Construcción con PyInstaller
@@ -1159,6 +1254,13 @@ python -m pip wheel . --no-deps --wheel-dir dist/
 
 El wheel `py3-none-any` contiene 21 módulos Python y nueve recursos, sin ejecutables externos. Las dependencias nativas se instalan por separado para la plataforma de destino. La instalación temporal no editable superó importaciones y resolución de recursos; falta comprobar el análisis integral desde esa instalación. Antes de reconstruir, elimina los residuos de setuptools en `build/lib/` si existen, para evitar empaquetar archivos obsoletos.
 
+**Comandos actuales del repositorio (macOS/Linux):** con el entorno virtual activo, construye la aplicación de escritorio y ejecuta la batería completa de pruebas mediante:
+
+```bash
+python -P installer.py
+PYTHONPATH="$PWD/src" python -P -m unittest discover -s tests -v
+```
+
 <a id="es-plan-de-desarrollo"></a>
 ### Plan de desarrollo
 
@@ -1182,7 +1284,7 @@ Estos elementos son **mejoras previstas**, no funciones garantizadas en la versi
 - **v0.04:** correcciones de tactus por compás completo, indicaciones de compás y barras finales; incorporación de un archivo de estilos.
 - **v0.03:** correcciones de duración rítmica y cambios en normalización del indicador de información.
 - **v0.02:** ajustes de asignación MRU, histogramas y coincidencia de textos.
-- **v0.01:** adaptación inicial de JavaScript a Python.
+- **v0.01:** adaptación inicial a Python y revisión de la implementación anterior en JavaScript.
 
 Para el historial exacto de cada cambio, consulta los [commits del repositorio](https://github.com/patricio1979/pyrim/commits/main/).
 
@@ -1209,7 +1311,7 @@ La investigación RIM/ÍLeMus se desarrolló en el doctorado de **Patricio Feder
 <a id="es-cómo-citar-el-software"></a>
 #### Cómo citar el software
 
-Al utilizar PyRIM en una publicación, cita **el repositorio y la versión o commit exactos**, además de los artículos metodológicos pertinentes. Registra corpus, instrumento, nivel de tactus, BPM predeterminado, aplicación de grabado y cualquier modificación a los vocabularios.
+Al utilizar pyRIM en una publicación, cita **el repositorio del software y la versión o commit exactos utilizados**, además de los artículos metodológicos pertinentes. Registra el corpus, el instrumento, el nivel de tactus, el BPM predeterminado, la aplicación de grabado de origen y cualquier modificación a los vocabularios textuales.
 
 Referencia mínima sugerida (adaptable al estilo de la revista):
 
@@ -1224,6 +1326,8 @@ Se reciben informes de problemas, ejemplos MusicXML reproducibles, correcciones 
 
 Este software se distribuye bajo la **licencia MIT**. Consulta [`LICENCE_MIT`](LICENCE_MIT) para los términos legales aplicables. Los artículos y la tesis doctoral tienen **sus propias condiciones de publicación y reutilización**, independientes de la licencia del software.
 
+
+Puedes contribuir a PyRIM sumándote al desarrollo del software o realizando una donación a través de [Buy Me a Coffee](https://buymeacoffee.com/patricioz).
 
 ---
 

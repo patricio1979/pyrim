@@ -179,7 +179,7 @@ class TestGUIEngravingConfiguration(unittest.TestCase):
         references = {
             "section_engraving": (
                 "Engraving Parameters",
-                "Parámetros de grabado musical",
+                "Parámetros de estilo",
             ),
             "page_layout": (
                 "Page layout",
@@ -199,7 +199,7 @@ class TestGUIEngravingConfiguration(unittest.TestCase):
             ),
             "rasterization_dpi": (
                 "Rasterization DPI",
-                "Resolución de rasterización (DPI)",
+                "Resolución (DPI)",
             ),
         }
 
