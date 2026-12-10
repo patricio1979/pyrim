@@ -14,7 +14,21 @@
 
 ## 🇺🇸 English
 
+### Download PyRIM 0.09 Open Beta
+
+Three standalone distributions of PyRIM have been built for publication through [GitHub Releases](https://github.com/patricio1979/pyrim/releases):
+
+| Platform | Distribution |
+| --- | --- |
+| macOS — Apple Silicon (ARM64) | `PyRIM-0.09-open-beta-macOS-arm64.zip` |
+| macOS — Intel (x86_64, 64-bit; built on macOS Mojave 10.14.6) | `PyRIM-0.09-open-beta-macOS-x86_64.zip` |
+| Windows — Intel/AMD (x86_64, 64-bit) | `PyRIM-0.09-open-beta-Windows-x86_64.zip` |
+
+Once the release is published, download the ZIP for your platform, extract it, and open `PyRIM.app` (macOS) or `PyRIM.exe` inside the `PyRIM` folder (Windows). Keep the complete extracted application. Python and Git are not required to run these standalone distributions.
+
 ### Clone the repository and build the installer
+
+Install Git and Python 3.12 or later before cloning. For macOS Mojave and Windows, follow the platform-specific prerequisites and build procedures below.
 
 **macOS / Linux**
 
@@ -37,10 +51,161 @@ py -m venv .venv
 python -m pip install -e ".[distribution]"
 python installer.py
 ```
-
 Use Python 3.12 or later. The distribution is generated under `dist/`. See [Requirements and installation](#en-requirements-and-installation) for details.
 
-Prebuilt distributions are planned for macOS (32-bit and 64-bit) and Windows (64-bit).
+#### macOS Mojave 10.14.6 (Intel): installation and application build
+
+The Intel distribution was built on macOS Mojave 10.14.6 with Python 3.12.10. Install the official [Python 3.12.10 macOS package](https://www.python.org/downloads/release/python-31210/) and make sure Git is available (`git --version`). Create a fresh virtual environment using Python 3.12 rather than an older system Python:
+
+```bash
+git clone https://github.com/patricio1979/pyrim.git
+cd pyrim
+python3.12 -m venv .venv
+source .venv/bin/activate
+python --version
+python -c "import platform, struct; print(platform.machine(), struct.calcsize('P') * 8)"
+python -m pip install --upgrade pip
+```
+
+The tested environment reports `x86_64 64`. To reproduce the dependency versions used for the Intel build, use `requirements-macos-intel.txt`:
+
+```bash
+python -m pip install --only-binary=:all: -r requirements-macos-intel.txt
+python -m pip install --no-deps --no-build-isolation -e .
+```
+
+During the original installation, an older Python environment produced `ModuleNotFoundError: No module named 'pkg_resources'`, and an attempt to build SciPy from source produced `SciPy requires clang >= 15.0`. Python 3.12 and a prebuilt SciPy 1.15.3 wheel resolved the compatibility problems. The following commands reproduce the incremental installation approach used during troubleshooting, as an alternative to installing the pinned requirements above:
+
+```bash
+python -m pip install "setuptools>=77,<82" wheel
+python -m pip install --only-binary=:all: "scipy==1.15.3"
+python -m pip install --only-binary=:all: -e .
+python -m pip install --only-binary=:all: "pyinstaller==6.22.3" "pyinstaller-hooks-contrib==2026.10"
+```
+
+If a build-isolated dependency still requires `pkg_resources`, use a pip version supporting build constraints and constrain setuptools for that build:
+
+```bash
+printf 'setuptools<82\n' > /tmp/pyrim-build-constraints.txt
+python -m pip install --build-constraint /tmp/pyrim-build-constraints.txt --only-binary=:all: -e .
+```
+
+The Intel reference environment uses SciPy 1.15.3, Verovio 4.1.0, resvg_py 0.5.0 and setuptools 81.0.0. The binary-only option prevents compilation of native dependencies from source.
+
+Verify the environment and launch PyRIM before building the standalone application:
+
+```bash
+python -m pip check
+python -c "import numpy, scipy, pandas, matplotlib, sklearn, PIL, verovio, resvg_py; print('OK')"
+python pyrim.py
+```
+
+Close the application before running the build helper:
+
+```bash
+python -m PyInstaller --version
+python installer.py
+file dist/PyRIM.app/Contents/MacOS/PyRIM
+open dist/PyRIM.app
+```
+
+The executable should be a 64-bit Mach-O `x86_64` executable. After checking the application, close it and archive the complete `.app` bundle with `ditto`, preserving its symbolic links and metadata:
+
+```bash
+ditto -c -k --sequesterRsrc --keepParent \
+  dist/PyRIM.app PyRIM-0.09-open-beta-macOS-x86_64.zip
+```
+
+#### Windows (64-bit): installation and application build
+
+Install [Git for Windows](https://git-scm.com/download/win) and [Python for Windows](https://www.python.org/downloads/windows/) (64-bit, Python 3.12 or later) if they are not already installed. Git can also be installed from PowerShell using `winget install --id Git.Git -e --source winget`. Close and reopen PowerShell after installation to refresh PATH. Verify the tools before cloning:
+
+```powershell
+git --version
+python --version
+py --list
+```
+
+The Windows reference build used Python 3.14.11 (64-bit), selected explicitly with `py -3.14`:
+
+```powershell
+git clone https://github.com/patricio1979/pyrim.git
+cd pyrim
+py -3.14 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python --version
+python -m pip install --upgrade pip
+```
+
+If PowerShell blocks virtual-environment activation, run the following for the current PowerShell session and activate it again:
+
+```powershell
+Set-ExecutionPolicy -ExecutionPolicy RemoteSigned -Scope Process
+.\.venv\Scripts\Activate.ps1
+```
+
+To reproduce the Windows build environment, install the platform-specific dependency versions and the editable package:
+
+```powershell
+python -m pip install -r requirements-windows-x86_64.txt
+python -m pip install --no-deps -e .
+python -m pip check
+$env:PYTHONPATH = "$PWD\src"
+python -P -m unittest discover -s tests -v
+python pyrim.py
+```
+
+For a fresh installation without the pinned requirements, use `python -m pip install -e ".[distribution]"` instead. During Windows testing, the original launcher produced `UnicodeDecodeError: 'charmap'` when reading the notation dictionaries. The application now reads the six text and JSON dictionaries explicitly with `encoding='utf-8'` in `src/pyrim/app.py`. The UTF-8 launch command used to diagnose the original issue was:
+
+```powershell
+python -X utf8 pyrim.py
+```
+
+The Windows reference run passed 247 automated tests and processed all seven scores in the test corpus. Close PyRIM before building:
+
+```powershell
+python -m PyInstaller --version
+python installer.py
+Get-ChildItem .\dist\PyRIM
+& .\dist\PyRIM\PyRIM.exe
+```
+
+The reference build uses PyInstaller 6.22.3 and pyinstaller-hooks-contrib 2026.10. Close the executable before compressing the complete `dist\PyRIM` folder:
+
+```powershell
+Compress-Archive -Path .\dist\PyRIM -DestinationPath .\PyRIM-0.09-open-beta-Windows-x86_64.zip
+```
+
+If compression fails because PyRIM is still running and files are locked, check the process and, after saving any work, stop it if necessary. Remove an incomplete ZIP before retrying:
+
+```powershell
+Get-Process -Name PyRIM -ErrorAction SilentlyContinue
+Stop-Process -Name PyRIM -Force -ErrorAction SilentlyContinue
+Remove-Item .\PyRIM-0.09-open-beta-Windows-x86_64.zip -ErrorAction SilentlyContinue
+Compress-Archive -Path .\dist\PyRIM -DestinationPath .\PyRIM-0.09-open-beta-Windows-x86_64.zip
+```
+
+#### macOS Apple Silicon (ARM64): application build
+
+The Apple Silicon distribution was built natively on an Apple M3. The reference dependency versions are recorded in `requirements-macos-arm64.txt`. From the cloned repository, with a native Python 3.12 or later virtual environment activated:
+
+```bash
+python -m pip install -r requirements-macos-arm64.txt
+python -m pip install --no-deps -e .
+python -m pip check
+python installer.py
+file dist/PyRIM.app/Contents/MacOS/PyRIM
+open dist/PyRIM.app
+```
+
+After verifying the `arm64` executable and closing the application:
+
+```bash
+ditto -c -k --sequesterRsrc --keepParent \
+  dist/PyRIM.app PyRIM-0.09-open-beta-macOS-arm64.zip
+```
+
+For each platform, the ZIP is the distributable asset to upload to GitHub Releases. Keep the complete application bundle or directory inside the archive.
 
 **pyRIM** is an open-source Python implementation of the **Readability Index for Music (RIM)**, or *Índice de Legibilidad Musical (ÍLeMus)*: a cognitive and mathematical approach to assesing the complexity of written music in **Common Western Music Notation (CWMN)**.
 
@@ -698,7 +863,21 @@ You can contribute to PyRIM by joining the software development effort or by mak
 
 ## 🇪🇸 Español
 
+### Descargar PyRIM 0.09 Open Beta
+
+Se han generado tres distribuciones autónomas de PyRIM para su publicación en [GitHub Releases](https://github.com/patricio1979/pyrim/releases):
+
+| Plataforma | Distribución |
+| --- | --- |
+| macOS — Apple Silicon (ARM64) | `PyRIM-0.09-open-beta-macOS-arm64.zip` |
+| macOS — Intel (x86_64, 64 bits; generada en macOS Mojave 10.14.6) | `PyRIM-0.09-open-beta-macOS-x86_64.zip` |
+| Windows — Intel/AMD (x86_64, 64 bits) | `PyRIM-0.09-open-beta-Windows-x86_64.zip` |
+
+Una vez publicada la versión, descarga el ZIP correspondiente a tu plataforma, descomprímelo y abre `PyRIM.app` (macOS) o `PyRIM.exe` dentro de la carpeta `PyRIM` (Windows). Conserva la aplicación descomprimida completa. No es necesario instalar Python ni Git para ejecutar estas distribuciones autónomas.
+
 ### Clonar el repositorio y generar el instalador
+
+Instala Git y Python 3.12 o superior antes de clonar. Para macOS Mojave y Windows, sigue los requisitos previos y los procedimientos de compilación específicos que se detallan a continuación.
 
 **macOS / Linux**
 
@@ -721,10 +900,161 @@ py -m venv .venv
 python -m pip install -e ".[distribution]"
 python installer.py
 ```
-
 Utiliza Python 3.12 o superior. La distribución se genera en `dist/`. Consulta [Requisitos e instalación](#es-requisitos-e-instalación) para más detalles.
 
-Se prevén distribuciones precompiladas para macOS (32 y 64 bits) y Windows (64 bits).
+#### macOS Mojave 10.14.6 (Intel): instalación y generación de la aplicación
+
+La distribución Intel se generó en macOS Mojave 10.14.6 con Python 3.12.10. Instala el [paquete oficial de Python 3.12.10 para macOS](https://www.python.org/downloads/release/python-31210/) y verifica que Git esté disponible (`git --version`). Crea un entorno virtual nuevo con Python 3.12 en lugar de una versión anterior de Python del sistema:
+
+```bash
+git clone https://github.com/patricio1979/pyrim.git
+cd pyrim
+python3.12 -m venv .venv
+source .venv/bin/activate
+python --version
+python -c "import platform, struct; print(platform.machine(), struct.calcsize('P') * 8)"
+python -m pip install --upgrade pip
+```
+
+El entorno probado devuelve `x86_64 64`. Para reproducir las versiones de las dependencias empleadas en la distribución Intel, utiliza `requirements-macos-intel.txt`:
+
+```bash
+python -m pip install --only-binary=:all: -r requirements-macos-intel.txt
+python -m pip install --no-deps --no-build-isolation -e .
+```
+
+Durante la instalación original, un entorno con una versión anterior de Python produjo `ModuleNotFoundError: No module named 'pkg_resources'`, y un intento de compilar SciPy desde su código fuente produjo `SciPy requires clang >= 15.0`. Python 3.12 y un paquete precompilado de SciPy 1.15.3 resolvieron los problemas de compatibilidad. Los siguientes comandos reproducen el procedimiento incremental de instalación empleado durante la resolución de los problemas, como alternativa a la instalación de las dependencias fijadas anteriormente:
+
+```bash
+python -m pip install "setuptools>=77,<82" wheel
+python -m pip install --only-binary=:all: "scipy==1.15.3"
+python -m pip install --only-binary=:all: -e .
+python -m pip install --only-binary=:all: "pyinstaller==6.22.3" "pyinstaller-hooks-contrib==2026.10"
+```
+
+Si una dependencia compilada en un entorno aislado sigue requiriendo `pkg_resources`, utiliza una versión de pip que admita restricciones de compilación y restringe setuptools durante ese proceso:
+
+```bash
+printf 'setuptools<82\n' > /tmp/pyrim-build-constraints.txt
+python -m pip install --build-constraint /tmp/pyrim-build-constraints.txt --only-binary=:all: -e .
+```
+
+El entorno Intel de referencia utiliza SciPy 1.15.3, Verovio 4.1.0, resvg_py 0.5.0 y setuptools 81.0.0. La opción de instalación exclusiva de binarios evita compilar las dependencias nativas desde el código fuente.
+
+Verifica el entorno e inicia PyRIM antes de generar la aplicación autónoma:
+
+```bash
+python -m pip check
+python -c "import numpy, scipy, pandas, matplotlib, sklearn, PIL, verovio, resvg_py; print('OK')"
+python pyrim.py
+```
+
+Cierra la aplicación antes de ejecutar el generador de distribuciones:
+
+```bash
+python -m PyInstaller --version
+python installer.py
+file dist/PyRIM.app/Contents/MacOS/PyRIM
+open dist/PyRIM.app
+```
+
+El ejecutable debe corresponder a un Mach-O `x86_64` de 64 bits. Después de comprobar la aplicación, ciérrala y comprime el paquete `.app` completo mediante `ditto`, conservando sus enlaces simbólicos y metadatos:
+
+```bash
+ditto -c -k --sequesterRsrc --keepParent \
+  dist/PyRIM.app PyRIM-0.09-open-beta-macOS-x86_64.zip
+```
+
+#### Windows (64 bits): instalación y generación de la aplicación
+
+Instala [Git para Windows](https://git-scm.com/download/win) y [Python para Windows](https://www.python.org/downloads/windows/) (64 bits, Python 3.12 o superior) si todavía no están instalados. Git también se puede instalar desde PowerShell mediante `winget install --id Git.Git -e --source winget`. Cierra y vuelve a abrir PowerShell después de la instalación para actualizar PATH. Verifica las herramientas antes de clonar el repositorio:
+
+```powershell
+git --version
+python --version
+py --list
+```
+
+La distribución Windows de referencia se generó con Python 3.14.11 (64 bits), seleccionado explícitamente mediante `py -3.14`:
+
+```powershell
+git clone https://github.com/patricio1979/pyrim.git
+cd pyrim
+py -3.14 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python --version
+python -m pip install --upgrade pip
+```
+
+Si PowerShell impide activar el entorno virtual, ejecuta los siguientes comandos para la sesión actual de PowerShell y vuelve a activarlo:
+
+```powershell
+Set-ExecutionPolicy -ExecutionPolicy RemoteSigned -Scope Process
+.\.venv\Scripts\Activate.ps1
+```
+
+Para reproducir el entorno de compilación de Windows, instala las versiones de las dependencias específicas de la plataforma y el paquete en modo editable:
+
+```powershell
+python -m pip install -r requirements-windows-x86_64.txt
+python -m pip install --no-deps -e .
+python -m pip check
+$env:PYTHONPATH = "$PWD\src"
+python -P -m unittest discover -s tests -v
+python pyrim.py
+```
+
+Para una instalación nueva sin las versiones fijadas, utiliza `python -m pip install -e ".[distribution]"` como alternativa. Durante las pruebas en Windows, el lanzador original produjo `UnicodeDecodeError: 'charmap'` al leer los tesauros de notación. La aplicación ahora lee los seis tesauros de texto y JSON explícitamente con `encoding='utf-8'` en `src/pyrim/app.py`. El comando de arranque en modo UTF-8 empleado para diagnosticar el problema original fue:
+
+```powershell
+python -X utf8 pyrim.py
+```
+
+En la ejecución de referencia de Windows se superaron 247 pruebas automatizadas y se procesaron las siete partituras del corpus de prueba. Cierra PyRIM antes de generar la distribución:
+
+```powershell
+python -m PyInstaller --version
+python installer.py
+Get-ChildItem .\dist\PyRIM
+& .\dist\PyRIM\PyRIM.exe
+```
+
+La distribución de referencia utiliza PyInstaller 6.22.3 y pyinstaller-hooks-contrib 2026.10. Cierra el ejecutable antes de comprimir la carpeta `dist\PyRIM` completa:
+
+```powershell
+Compress-Archive -Path .\dist\PyRIM -DestinationPath .\PyRIM-0.09-open-beta-Windows-x86_64.zip
+```
+
+Si la compresión falla porque PyRIM sigue ejecutándose y mantiene archivos bloqueados, comprueba el proceso y, después de guardar cualquier trabajo, detenlo si es necesario. Elimina el ZIP incompleto antes de volver a intentarlo:
+
+```powershell
+Get-Process -Name PyRIM -ErrorAction SilentlyContinue
+Stop-Process -Name PyRIM -Force -ErrorAction SilentlyContinue
+Remove-Item .\PyRIM-0.09-open-beta-Windows-x86_64.zip -ErrorAction SilentlyContinue
+Compress-Archive -Path .\dist\PyRIM -DestinationPath .\PyRIM-0.09-open-beta-Windows-x86_64.zip
+```
+
+#### macOS Apple Silicon (ARM64): generación de la aplicación
+
+La distribución para Apple Silicon se generó de forma nativa en un Apple M3. Las versiones de referencia de las dependencias están registradas en `requirements-macos-arm64.txt`. Desde el repositorio clonado, con un entorno virtual activo de Python 3.12 o superior nativo para ARM64:
+
+```bash
+python -m pip install -r requirements-macos-arm64.txt
+python -m pip install --no-deps -e .
+python -m pip check
+python installer.py
+file dist/PyRIM.app/Contents/MacOS/PyRIM
+open dist/PyRIM.app
+```
+
+Después de verificar el ejecutable `arm64` y cerrar la aplicación:
+
+```bash
+ditto -c -k --sequesterRsrc --keepParent \
+  dist/PyRIM.app PyRIM-0.09-open-beta-macOS-arm64.zip
+```
+
+Para cada plataforma, el ZIP es el archivo de distribución que se sube a GitHub Releases. Conserva el paquete o directorio de la aplicación completo dentro del archivo comprimido.
 
 **pyRIM** es una implementación de código abierto en Python del **Readability Index for Music (RIM)**, o *Índice de Legibilidad Musical (ÍLeMus)*: un enfoque cognitivo y matemático para estimar la complejidad de la **música escrita en notación musical occidental de práctica común** (*Common Western Music Notation*, CWMN).
 
