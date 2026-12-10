@@ -16,7 +16,6 @@ Cancellation (Exit or window close) returns None. The main script
 may call show_success(chosen_file, language) after saving the results.
 """
 
-
 import os
 import sys
 import tkinter as tk
@@ -24,7 +23,7 @@ from tkinter import filedialog, messagebox, ttk
 from PIL import Image, ImageTk
 
 from pyrim.resources.paths import resource_path
-
+from pyrim import VERSION_LABEL
 from pyrim.io.pixel_parsing import (
     DEFAULT_PAGE_WIDTH_MM,
     DEFAULT_PAGE_HEIGHT_MM,
@@ -34,7 +33,6 @@ from pyrim.io.pixel_parsing import (
     STANDARD_PAGE_SIZES,
     calculate_engraving_dimensions,
 )
-
 
 TRANSLATIONS = {
     'en': {
@@ -840,7 +838,7 @@ def gui(previous_config=None):
     )
     subtitle_widget.pack(anchor='w', pady=(0, 4))
     version_widget = label(
-        brand_frame, 'v0.09 beta_open', size=11,
+        brand_frame, VERSION_LABEL, size=11,
         color=c['secondary'], bg=c['background']
     )
     version_widget.pack(anchor='w')

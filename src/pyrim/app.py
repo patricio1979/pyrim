@@ -6,8 +6,6 @@ complexity of musical scores encoded in MusicXML.
 The application extracts notation classes, computes five RIM indicators,
 and performs corpus-relative analysis using principal component analysis
 (PCA). It also provides an optional regression-tree analysis.
-
-Version: 0.09 Open Beta.
 """
 
 # Standard library
@@ -40,6 +38,7 @@ from pyrim.analysis.regression_tree import (
 from pyrim.io.pixel_parsing import parse_pixels
 from pyrim.io.csv_export import save_results_to_csv
 from pyrim.resources.paths import resource_path
+from pyrim import APP_VERSION
 
 def process_corpus(
     directory,
@@ -546,17 +545,16 @@ def analyze_corpus(
 
 def main():
     """Run the PyRIM application."""
-    current_version = 'pyRIM v0.09 beta_open'
     # TEXT DEFINITIONS
-    dynWords = open(resource_path('thesauri/thesaurusDynamics.txt'), 'r')
-    exprWords = open(resource_path('thesauri/thesaurusExpression.txt'), 'r')
-    repWords = open(resource_path('thesauri/thesaurusRepetition.txt'), 'r')
-    alterWords = open(resource_path('thesauri/thesaurusAccidentals.txt'), 'r')
-    with open(resource_path('thesauri/thesaurusCharacter.json')) as f:
+    dynWords = open(resource_path('thesauri/thesaurusDynamics.txt'), 'r', encoding='utf-8')
+    exprWords = open(resource_path('thesauri/thesaurusExpression.txt'), 'r', encoding='utf-8')
+    repWords = open(resource_path('thesauri/thesaurusRepetition.txt'), 'r', encoding='utf-8')
+    alterWords = open(resource_path('thesauri/thesaurusAccidentals.txt'), 'r', encoding='utf-8')
+    with open(resource_path('thesauri/thesaurusCharacter.json'), encoding='utf-8') as f:
         data = f.read()
     characters = ast.literal_eval(data)
 
-    with open(resource_path('thesauri/thesaurusTempo.json')) as f:
+    with open(resource_path('thesauri/thesaurusTempo.json'), encoding='utf-8') as f:
         data = f.read()
     tempo = ast.literal_eval(data)
 
@@ -725,10 +723,10 @@ def main():
         partName,                    # 1: Instrument / MusicXML part.
         corpus_dir,                  # 2: Corpus directory.
         tactus,                      # 3: Internal tactus level (0–2).
-        'PyRIM_corpusName.csv',      # 4: Output filename (updated after selection).
+        'PyRIM corpusName.csv',      # 4: Output filename (updated after selection).
         oper[0],                     # 5: PCA component loadings.
         oper[1],                     # 6: Explained variance.
-        current_version,             # 7: Application version.
+        APP_VERSION,             # 7: Application version.
         len(results),                # 8: Successfully processed scores.
         len(directory) - len(results),  # 9: Scores not processed.
     ]
