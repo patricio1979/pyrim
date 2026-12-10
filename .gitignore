@@ -8,9 +8,6 @@
 # Test corpus
 CORPUS/
 
-# JOSS report
-JOSS/
-
 # Old code
 OLD/
 
@@ -52,3 +49,6 @@ htmlcov/
 
 # R session history
 .Rhistory
+
+# PyRIM release distributions
+/PyRIM releases/
